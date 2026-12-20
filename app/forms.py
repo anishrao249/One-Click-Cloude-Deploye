@@ -3,6 +3,7 @@ import re
 from flask_wtf import FlaskForm
 from wtforms import (BooleanField, EmailField, IntegerField, PasswordField, SelectField, StringField,
                      TextAreaField)
+from wtforms.fields.choices import SelectChoice
 from wtforms.validators import (DataRequired, Email, EqualTo, Length, NumberRange, Optional, Regexp,
                                 ValidationError)
 
@@ -61,7 +62,8 @@ class ApplicationForm(FlaskForm):
         DataRequired(), Length(max=120), Regexp(r"^[A-Za-z0-9][A-Za-z0-9 ._-]*$",
                                                 message="Letters, numbers, spaces, dots, dashes, underscores.")])
     description = TextAreaField("Description", validators=[Optional(), Length(max=2000)])
-    deployment_type = SelectField("Application type", choices=[(t, APP_TYPE_LABELS[t]) for t in APP_TYPES])
+    deployment_type = SelectField("Application type",
+                                  choices=[SelectChoice(t, APP_TYPE_LABELS[t]) for t in APP_TYPES])
     application_port = IntegerField("Application port", validators=[Optional(), NumberRange(1024, 65535)],
                                     description="Port your Flask / Node.js app listens on (Nginx forwards :80 to it).")
     entry_point = StringField("Flask entry point", validators=[
