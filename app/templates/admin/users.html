@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Users</h1>
+<div class="table-responsive">
+<table class="table align-middle">
+  <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last login (UTC)</th><th></th></tr></thead>
+  <tbody>
+  {% for u in users %}
+    <tr>
+      <td>{{ u.name }}</td><td>{{ u.email }}</td>
+      <td><span class="badge text-bg-{{ 'primary' if u.role == 'admin' else 'secondary' }}">{{ u.role }}</span></td>
+      <td>{{ 'active' if u.is_active_flag else 'deactivated' }}</td>
+      <td class="small">{{ u.last_login_at.strftime('%Y-%m-%d %H:%M') if u.last_login_at else '—' }}</td>
+      <td class="text-end">
+        {% if u.id != current_user.id %}
+        <form method="post" action="{{ url_for('admin.toggle_role', user_id=u.id) }}" class="d-inline" data-confirm="Change role of {{ u.email }}?">{{ csrf() }}
+          <button class="btn btn-sm btn-outline-secondary">Make {{ 'developer' if u.role == 'admin' else 'admin' }}</button></form>
+        <form method="post" action="{{ url_for('admin.toggle_active', user_id=u.id) }}" class="d-inline">{{ csrf() }}
+          <button class="btn btn-sm btn-outline-{{ 'danger' if u.is_active_flag else 'success' }}">{{ 'Deactivate' if u.is_active_flag else 'Activate' }}</button></form>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

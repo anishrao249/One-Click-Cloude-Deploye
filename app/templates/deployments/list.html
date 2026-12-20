@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "macros.html" import status_badge %}
+{% block title %}Deployments{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <h1 class="h3 mb-0">Deployment history</h1>
+  <form method="get" class="d-flex gap-2">
+    {% if request.args.get('app') %}<input type="hidden" name="app" value="{{ request.args.get('app') }}">{% endif %}
+    <select class="form-select form-select-sm" name="status" data-autosubmit>
+      <option value="">All statuses</option>
+      {% for s in statuses %}<option {{ 'selected' if s == status }}>{{ s }}</option>{% endfor %}
+    </select>
+  </form>
+</div>
+<div class="table-responsive">
+<table class="table table-hover align-middle">
+  <thead><tr><th>#</th><th>Application</th><th>Status</th><th>Trigger</th><th>Package</th><th>Instance</th><th>Started (UTC)</th><th>Duration</th><th>By</th></tr></thead>
+  <tbody>
+  {% for d in items %}
+    <tr>
+      <td><a href="{{ url_for('deployments.detail', dep_id=d.id) }}">#{{ d.id }}</a></td>
+      <td><a href="{{ url_for('applications.detail', app_id=d.application_id) }}">{{ d.application.app_name }}</a></td>
+      <td>{{ status_badge(d.deployment_status) }}</td>
+      <td class="small">{{ d.trigger }}</td>
+      <td class="small">#{{ d.package_id }} <code title="{{ d.package_hash }}">{{ d.package_hash[:8] }}</code></td>
+      <td class="small">{{ d.instance_type or '' }} <code>{{ d.instance_id or '' }}</code></td>
+      <td class="small text-nowrap">{{ d.deployed_at.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td class="small">{{ (d.deployment_duration // 60) ~ 'm ' ~ (d.deployment_duration % 60) ~ 's' if d.deployment_duration is not none else '—' }}</td>
+      <td class="small">{{ d.deployer.name }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="9" class="text-body-secondary">No deployments.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}
