@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "macros.html" import field %}
+{% block title %}{{ 'Edit' if conn else 'Connect' }} AWS account{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">{{ 'Edit AWS connection' if conn else 'Connect your AWS account' }}</h1>
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card"><div class="card-body">
+      <form method="post" novalidate autocomplete="off">
+        {{ form.hidden_tag() }}
+        {{ field(form.name) }}
+        <div class="row">
+          <div class="col-md-6">{{ field(form.access_key_id, placeholder=('Leave blank to keep AKIA••••' ~ conn.access_key_last4) if conn else 'AKIA…', autocomplete='off', spellcheck='false') }}</div>
+          <div class="col-md-6">{{ field(form.secret_access_key, placeholder='Leave blank to keep the current secret' if conn else '', autocomplete='new-password') }}</div>
+        </div>
+        <div class="row">
+          <div class="col-md-6">{{ field(form.default_region, help='e.g. ap-south-1 (Mumbai), us-east-1') }}</div>
+          <div class="col-md-6">{{ field(form.key_pair_name, help='Exactly as shown in EC2 → Key Pairs, in this region') }}</div>
+        </div>
+        {{ field(form.pem_path, placeholder='C:\\Users\\you\\.ssh\\deployease-key.pem', help='DeployEase reads this file to SSH into your instances. It is never uploaded or stored in the database.') }}
+        <button class="btn btn-primary">Save</button>
+        <a class="btn btn-link" href="{{ url_for('aws_connections.index') }}">Cancel</a>
+      </form>
+    </div></div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card border-warning"><div class="card-body small">
+      <h2 class="h6"><i class="bi bi-shield-lock"></i> How your credentials are handled</h2>
+      <ul class="mb-2">
+        <li>Keys are encrypted (Fernet/AES) before they are stored; the secret can never be viewed again.</li>
+        <li>They are decrypted only in memory when DeployEase calls AWS.</li>
+        <li>They are redacted from every deployment log.</li>
+      </ul>
+      <h2 class="h6">Use a dedicated IAM user</h2>
+      <p class="mb-0">Do not use root keys. Attach the least-privilege policy in <code>docs/architecture.md §11.3</code>;
+      it only allows changes to resources tagged <code>Project=DeployEase</code>.</p>
+    </div></div>
+  </div>
+</div>
+{% endblock %}

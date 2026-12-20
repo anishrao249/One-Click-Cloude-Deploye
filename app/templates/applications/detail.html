@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+{% from "macros.html" import status_badge, check_list, csrf, field %}
+{% block title %}{{ app.app_name }}{% endblock %}
+{% block content %}
+{% set php_family = app.deployment_type in ['php', 'laravel', 'wordpress'] %}
+<div class="d-flex flex-wrap justify-content-between align-items-start mb-3 gap-2">
+  <div>
+    <h1 class="h3 mb-1">{{ app.app_name }} {{ status_badge(app.status) }}</h1>
+    <div class="text-body-secondary small">{{ labels[app.deployment_type] }} · template {{ app.template.template_name }} v{{ app.template.version }}
+      {% if app.description %}· {{ app.description }}{% endif %}</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('applications.edit', app_id=app.id) }}"><i class="bi bi-pencil"></i> Edit</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('deployments.index', app=app.id) }}"><i class="bi bi-clock-history"></i> History</a>
+  </div>
+</div>
+
+{% if env and env.public_ip and app.status == 'Running' %}
+<div class="alert alert-success d-flex align-items-center gap-2">
+  <i class="bi bi-globe2"></i> Live at <a class="alert-link" href="http://{{ env.public_ip }}/" target="_blank" rel="noopener">http://{{ env.public_ip }}/</a>
+  {% if current_dep %}<span class="small">(deployment #{{ current_dep.id }}, package #{{ current_dep.package_id }})</span>{% endif %}
+</div>
+{% endif %}
+
+<!-- Steps -->
+<ol class="steps mb-4">
+  <li class="{{ 'done' if readiness.connection }}"><span>1</span> AWS connected</li>
+  <li class="{{ 'done' if readiness.package }}"><span>2</span> Project ZIP</li>
+  <li class="{{ 'done' if readiness.config }}"><span>3</span> EC2 configuration</li>
+  <li class="{{ 'done' if current_dep }}"><span>4</span> Deployed</li>
+</ol>
+
+<div class="row g-4">
+  <div class="col-xl-7">
+
+    <!-- 1. Package -->
+    <div class="card mb-4" id="package">
+      <div class="card-header d-flex justify-content-between"><span><strong>Project package</strong> (ZIP)</span>
+        {% if latest_pkg %}<span>{{ status_badge(latest_pkg.validation_status) }}</span>{% endif %}</div>
+      <div class="card-body">
+        {% if latest_pkg %}
+          <div class="small mb-2">Current: <strong>#{{ latest_pkg.id }} {{ latest_pkg.original_filename }}</strong> ·
+            {{ latest_pkg.file_count }} files · {{ '%.1f' % (latest_pkg.size_bytes / 1048576) }} MB ·
+            fingerprint <code title="{{ latest_pkg.content_hash }}">{{ latest_pkg.content_hash[:12] }}</code></div>
+          <details class="mb-3"><summary class="small">Validation report</summary>
+            {{ check_list(latest_pkg.validation_report.checks) }}
+          </details>
+        {% endif %}
+        <div id="upload-zone" class="upload-zone" data-app-id="{{ app.id }}" data-max-mb="{{ max_upload_mb }}"
+             data-precheck-url="{{ url_for('applications.precheck') }}"
+             data-upload-url="{{ url_for('applications.upload_package', app_id=app.id) }}">
+          <i class="bi bi-file-earmark-zip fs-2 text-primary"></i>
+          <p class="mb-2">Drag your project <strong>.zip</strong> here or choose a file (max {{ max_upload_mb }} MB)</p>
+          <input type="file" id="upload-input" accept=".zip,application/zip" class="form-control form-control-sm mx-auto upload-input">
+          <button type="button" id="upload-button" class="btn btn-primary btn-sm mt-2" {{ 'disabled' if app.active_deployment_id }}>
+            <i class="bi bi-upload"></i> {{ 'Upload new version' if latest_pkg else 'Upload ZIP' }}</button>
+          <div class="progress mt-3 d-none" id="upload-progress" role="progressbar"><div class="progress-bar"></div></div>
+          <div id="upload-result" class="mt-3 text-start"></div>
+        </div>
+        <p class="small text-body-secondary mt-2 mb-0">The ZIP is checked for unsafe paths and zip bombs, extracted, validated and fingerprinted.
+          Uploading a project that already exists is blocked before the upload starts.</p>
+      </div>
+      {% if packages|length > 1 %}
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 align-middle">
+          <thead><tr><th>#</th><th>File</th><th>Validation</th><th>Status</th><th>Uploaded</th><th></th></tr></thead>
+          <tbody>
+          {% for p in packages %}
+            <tr>
+              <td>{{ p.id }}</td><td class="small text-break">{{ p.original_filename }}</td>
+              <td>{{ status_badge(p.validation_status) }}</td><td>{{ status_badge(p.status) }}</td>
+              <td class="small">{{ p.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+              <td>{% if p.status in ['accepted', 'deployed'] and readiness.config and readiness.idle %}
+                <button class="btn btn-outline-primary btn-sm" data-deploy-package="{{ p.id }}">Deploy this version</button>{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- 2. Configuration -->
+    <div class="card mb-4" id="config">
+      <div class="card-header d-flex justify-content-between"><strong>EC2 configuration</strong>
+        {% if cfg %}<span class="small">v{{ cfg.version }} {{ status_badge(cfg.validation_status) }}</span>{% endif %}</div>
+      <div class="card-body">
+        {% if not conns %}
+          <p class="mb-0">First <a href="{{ url_for('aws_connections.new') }}">connect and verify an AWS account</a>.</p>
+        {% else %}
+        <form id="config-form" novalidate>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="cfg-connection">AWS connection</label>
+              <select class="form-select" id="cfg-connection">
+                {% for c in conns %}<option value="{{ c.id }}">{{ c.name }} ({{ c.status }})</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="cfg-environment">Environment</label>
+              <select class="form-select" id="cfg-environment">
+                <option value="dev">dev</option><option value="staging">staging</option><option value="prod">prod (protected)</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="cfg-region">Region</label>
+              <select class="form-select" id="cfg-region"></select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="cfg-instance-type">Instance type</label>
+              <select class="form-select" id="cfg-instance-type"></select>
+              <div class="form-text">Prices are approximate us-east-1 on-demand rates; t2/t3.micro are free-tier eligible.</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="cfg-os">Operating system</label>
+              <select class="form-select" id="cfg-os"><option value="ubuntu-24.04">Ubuntu Server 24.04 LTS (x86_64)</option></select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label" for="cfg-storage">Storage (GiB)</label>
+              <input type="number" class="form-control" id="cfg-storage" min="8" max="100">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label" for="cfg-volume">Volume</label>
+              <select class="form-select" id="cfg-volume"><option>gp3</option><option>gp2</option></select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="cfg-keypair">Key pair</label>
+              <input class="form-control" id="cfg-keypair" readonly>
+              <div class="form-text">From the AWS connection (its .pem is used for SSH).</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="cfg-subnet">Network</label>
+              <select class="form-select" id="cfg-subnet"><option value="">Default VPC (automatic subnet)</option></select>
+              <div class="form-check mt-1">
+                <input class="form-check-input" type="checkbox" id="cfg-public-ip"><label class="form-check-label small" for="cfg-public-ip">Assign a public IP</label>
+              </div>
+            </div>
+            {% if app.template.needs_port %}
+            <div class="col-md-4">
+              <label class="form-label" for="cfg-port">Application port</label>
+              <input type="number" class="form-control" id="cfg-port" min="1024" max="65535">
+            </div>
+            {% endif %}
+            {% if app.deployment_type == 'flask' %}
+            <div class="col-md-4">
+              <label class="form-label" for="cfg-entry">Gunicorn entry point</label>
+              <input class="form-control" id="cfg-entry" placeholder="app:app">
+            </div>
+            {% endif %}
+            <div class="col-md-4">
+              <label class="form-label" for="cfg-health">Health check path</label>
+              <input class="form-control" id="cfg-health" placeholder="/">
+            </div>
+          </div>
+
+          <h3 class="h6 mt-4">Security group (inbound rules)</h3>
+          <ul class="list-unstyled small mb-2">
+            <li><i class="bi bi-lock"></i> <strong>22 (SSH)</strong> — only from the DeployEase server's public IP (detected at deploy time)</li>
+            <li><i class="bi bi-lock"></i> <strong>80 (HTTP)</strong> — from anywhere</li>
+          </ul>
+          <div class="row g-3 align-items-end">
+            <div class="col-md-4">
+              <div class="form-check"><input class="form-check-input" type="checkbox" id="cfg-https"><label class="form-check-label" for="cfg-https">Open 443 (HTTPS)</label></div>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label small" for="cfg-my-ssh">Also allow SSH from (optional, your IP/32)</label>
+              <input class="form-control form-control-sm" id="cfg-my-ssh" placeholder="203.0.113.10/32">
+            </div>
+          </div>
+
+          <h3 class="h6 mt-4">Options</h3>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label small" for="cfg-on-failure">If the first deployment fails</label>
+              <select class="form-select form-select-sm" id="cfg-on-failure">
+                <option value="keep_instance">Keep the instance (debug)</option><option value="terminate">Terminate it</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small" for="cfg-keep">Releases kept on server</label>
+              <input type="number" class="form-control form-control-sm" id="cfg-keep" min="1" max="20">
+            </div>
+            <div class="col-md-4 pt-md-4">
+              <div class="form-check"><input class="form-check-input" type="checkbox" id="cfg-rollback"><label class="form-check-label small" for="cfg-rollback">Auto-rollback failed redeploys</label></div>
+              {% if php_family %}
+              <div class="form-check"><input class="form-check-input" type="checkbox" id="cfg-local-mysql"><label class="form-check-label small" for="cfg-local-mysql">Install MySQL on the instance</label></div>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="d-flex gap-2 mt-4 align-items-center">
+            <button type="submit" class="btn btn-primary" id="cfg-save"><i class="bi bi-check2-square"></i> Save &amp; validate against AWS</button>
+            <span class="small text-body-secondary" id="cfg-status"></span>
+          </div>
+          <div id="cfg-result" class="mt-3"></div>
+          <details class="mt-3"><summary class="small">View the JSON spec sent to the backend</summary>
+            <pre class="json-preview small" id="cfg-json"></pre></details>
+        </form>
+        {% if cfg %}
+          <details class="mt-2"><summary class="small">Last validation (v{{ cfg.version }})</summary>{{ check_list(cfg.validation_report.checks) }}</details>
+        {% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-5">
+    <!-- 3. Deploy -->
+    <div class="card mb-4 border-primary" id="deploy">
+      <div class="card-header"><strong>One-click deploy</strong></div>
+      <div class="card-body">
+        <ul class="list-unstyled small">
+          {% for ok, label in [(readiness.connection, 'AWS connection verified'), (readiness.package, 'Valid project ZIP uploaded'),
+                               (readiness.config, 'EC2 configuration validated'), (readiness.idle, 'No deployment in progress')] %}
+            <li><i class="bi {{ 'bi-check-circle-fill text-success' if ok else 'bi-circle text-body-tertiary' }}"></i> {{ label }}</li>
+          {% endfor %}
+        </ul>
+        {% if active_dep %}
+          <a class="btn btn-warning w-100" href="{{ url_for('deployments.detail', dep_id=active_dep.id) }}">
+            <span class="spinner-border spinner-border-sm"></span> Deployment #{{ active_dep.id }}: {{ active_dep.deployment_status }} — view live log</a>
+        {% else %}
+          <button class="btn btn-primary btn-lg w-100" id="deploy-button" data-deploy-url="{{ url_for('applications.deploy', app_id=app.id) }}"
+                  {{ '' if readiness.connection and readiness.package and readiness.config else 'disabled' }}>
+            <i class="bi bi-rocket-takeoff"></i> {{ 'Redeploy' if current_dep else 'Deploy to AWS' }}</button>
+          <div id="deploy-result" class="mt-2"></div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Environment -->
+    {% if env %}
+    <div class="card mb-4" id="environment">
+      <div class="card-header d-flex justify-content-between"><strong>Environment ({{ env.name }})</strong> {{ status_badge(env.status) }}</div>
+      <div class="card-body">
+        <dl class="row small mb-3">
+          <dt class="col-5">Instance</dt><dd class="col-7"><code>{{ env.instance_id or '—' }}</code></dd>
+          <dt class="col-5">Public IP</dt><dd class="col-7">{{ env.public_ip or '—' }}</dd>
+          <dt class="col-5">Type / region</dt><dd class="col-7">{{ env.instance_type }} · {{ env.region }}</dd>
+          <dt class="col-5">Security group</dt><dd class="col-7"><code>{{ env.security_group_id or '—' }}</code></dd>
+          <dt class="col-5">Live release</dt><dd class="col-7">{{ ('#' ~ env.current_deployment_id) if env.current_deployment_id else '—' }}</dd>
+        </dl>
+        {% if env.instance_id and env.status != 'destroying' %}
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          {% for action, icon in [('start','bi-play'),('stop','bi-stop'),('reboot','bi-arrow-clockwise')] %}
+          <form method="post" action="{{ url_for('applications.environment_action', app_id=app.id, action=action) }}"
+                data-confirm="{{ action|capitalize }} the EC2 instance? {{ 'A stop/start usually changes the public IP.' if action != 'reboot' }}">{{ csrf() }}
+            <button class="btn btn-outline-secondary btn-sm"><i class="bi {{ icon }}"></i> {{ action|capitalize }}</button>
+          </form>
+          {% endfor %}
+        </div>
+        <form method="post" action="{{ url_for('applications.destroy', app_id=app.id) }}" class="border border-danger-subtle rounded p-2"
+              data-confirm="Terminate the instance and delete its DeployEase security group? This cannot be undone.">{{ csrf() }}
+          <label class="form-label small text-danger mb-1" for="destroy-confirm">Destroy environment — type <strong>{{ app.app_name }}</strong></label>
+          <div class="input-group input-group-sm">
+            <input class="form-control" id="destroy-confirm" name="confirm_name" autocomplete="off">
+            <button class="btn btn-danger"><i class="bi bi-trash"></i> Destroy</button>
+          </div>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Environment variables -->
+    <div class="card mb-4" id="env">
+      <div class="card-header"><strong>Environment variables</strong></div>
+      <ul class="list-group list-group-flush small">
+        {% for v in env_vars %}
+          <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+            <span><code>{{ v.name }}</code> = <span class="text-break">{{ v.value }}</span>{% if v.sensitive %} <i class="bi bi-lock text-body-secondary" title="Sensitive"></i>{% endif %}</span>
+            <form method="post" action="{{ url_for('applications.delete_env_var', app_id=app.id, var_id=v.id) }}" data-confirm="Delete {{ v.name }}?">{{ csrf() }}
+              <button class="btn btn-link btn-sm text-danger p-0" title="Delete"><i class="bi bi-x-lg"></i></button></form>
+          </li>
+        {% else %}
+          <li class="list-group-item text-body-secondary">No variables. {% if app.template.needs_port %}<code>PORT</code> is set automatically.{% endif %}</li>
+        {% endfor %}
+      </ul>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('applications.set_env_var', app_id=app.id) }}" class="row g-2" autocomplete="off">
+          {{ env_form.hidden_tag() }}
+          <div class="col-5">{{ env_form.variable_name(class_='form-control form-control-sm', placeholder='NAME') }}</div>
+          <div class="col-7">{{ env_form.variable_value(class_='form-control form-control-sm', placeholder='value') }}</div>
+          <div class="col-8"><div class="form-check small">{{ env_form.is_sensitive(class_='form-check-input') }} {{ env_form.is_sensitive.label(class_='form-check-label') }}</div></div>
+          <div class="col-4 text-end"><button class="btn btn-outline-primary btn-sm">Save</button></div>
+        </form>
+        <div class="form-text">Written to the server's <code>.env</code> on the next deployment. Values are encrypted at rest.</div>
+      </div>
+    </div>
+
+    <!-- Recent deployments -->
+    <div class="card mb-4">
+      <div class="card-header"><strong>Recent deployments</strong></div>
+      <ul class="list-group list-group-flush small">
+        {% for d in deployments %}
+          <li class="list-group-item d-flex justify-content-between">
+            <a href="{{ url_for('deployments.detail', dep_id=d.id) }}">#{{ d.id }} · {{ d.trigger }}</a>
+            <span>{{ status_badge(d.deployment_status) }} <span class="text-body-secondary">{{ d.deployed_at.strftime('%m-%d %H:%M') }}</span></span>
+          </li>
+        {% else %}
+          <li class="list-group-item text-body-secondary">Not deployed yet.</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <!-- Delete -->
+    {% if not env %}
+    <form method="post" action="{{ url_for('applications.delete', app_id=app.id) }}" class="small" data-confirm="Delete this application, its packages and history?">{{ csrf() }}
+      <label class="form-label text-danger small mb-1" for="delete-confirm">Delete application — type <strong>{{ app.app_name }}</strong></label>
+      <div class="input-group input-group-sm">
+        <input class="form-control" id="delete-confirm" name="confirm_name" autocomplete="off">
+        <button class="btn btn-outline-danger">Delete</button>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<script type="application/json" id="config-data">{{ config_client | tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/upload.js') }}"></script>
+<script src="{{ url_for('static', filename='js/config.js') }}"></script>
+<script src="{{ url_for('static', filename='js/deploy.js') }}"></script>
+{% endblock %}

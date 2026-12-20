@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "macros.html" import field %}
+{% block title %}Edit {{ app.app_name }}{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Edit {{ app.app_name }}</h1>
+<div class="card col-lg-7"><div class="card-body">
+  <form method="post" novalidate>
+    {{ form.hidden_tag() }}
+    {{ field(form.app_name) }}
+    {{ field(form.description, rows=2) }}
+    {{ field(form.deployment_type, help='The application type cannot be changed after registration.') }}
+    {% if app.template.needs_port %}{{ field(form.application_port) }}{% endif %}
+    {% if app.deployment_type == 'flask' %}{{ field(form.entry_point) }}{% endif %}
+    {{ field(form.health_check_path) }}
+    <button class="btn btn-primary">Save</button>
+    <a class="btn btn-link" href="{{ url_for('applications.detail', app_id=app.id) }}">Cancel</a>
+  </form>
+</div></div>
+{% endblock %}

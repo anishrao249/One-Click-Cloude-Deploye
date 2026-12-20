@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "macros.html" import status_badge %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <h1 class="h3 mb-0">Dashboard</h1>
+  <div class="btn-group btn-group-sm" role="group" aria-label="Date range">
+    {% for key, label in [('today','Today'),('7d','Last 7 days'),('30d','Last 30 days'),('all','All time')] %}
+      <a class="btn btn-outline-secondary {{ 'active' if range == key }}" href="{{ url_for('main.dashboard', range=key) }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  {% set tiles = [
+    ('Applications', stats.applications, 'bi-boxes', url_for('applications.index')),
+    ('Deployments', stats.deployments, 'bi-rocket-takeoff', url_for('deployments.index')),
+    ('Successful', stats.successful, 'bi-check-circle', url_for('deployments.index', status='Running')),
+    ('Failed', stats.failed, 'bi-x-circle', url_for('deployments.index', status='Failed')),
+    ('In progress', stats.active, 'bi-hourglass-split', url_for('deployments.index')),
+    ('Success rate', (stats.success_rate ~ '%') if stats.success_rate is not none else '—', 'bi-graph-up', None),
+    ('Running instances', stats.running_instances, 'bi-hdd-rack', None),
+    ('Stopped instances', stats.stopped_instances, 'bi-stop-circle', None),
+  ] %}
+  {% for label, value, icon, link in tiles %}
+  <div class="col-6 col-md-3">
+    <div class="card stat-tile h-100">
+      <div class="card-body">
+        <div class="text-body-secondary small"><i class="bi {{ icon }}"></i> {{ label }}</div>
+        <div class="fs-3 fw-semibold">{% if link %}<a class="stretched-link text-reset text-decoration-none" href="{{ link }}">{{ value }}</a>{% else %}{{ value }}{% endif %}</div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if stats.applications == 0 %}
+<div class="card mb-4 border-primary">
+  <div class="card-body">
+    <h2 class="h5">Get started</h2>
+    <ol class="mb-3">
+      <li><a href="{{ url_for('aws_connections.new') }}">Connect your AWS account</a> (IAM access key, key pair and .pem path) and verify it.</li>
+      <li><a href="{{ url_for('applications.new') }}">Register an application</a> and upload your project ZIP.</li>
+      <li>Configure the EC2 instance, then click <strong>Deploy</strong>.</li>
+    </ol>
+    <a class="btn btn-primary" href="{{ url_for('applications.new') }}"><i class="bi bi-plus-lg"></i> New application</a>
+  </div>
+</div>
+{% endif %}
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header">Recent deployments</div>
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0 align-middle">
+          <thead><tr><th>#</th><th>Application</th><th>Status</th><th>When</th></tr></thead>
+          <tbody>
+          {% for d in recent %}
+            <tr>
+              <td><a href="{{ url_for('deployments.detail', dep_id=d.id) }}">#{{ d.id }}</a></td>
+              <td>{{ d.application.app_name }}</td>
+              <td>{{ status_badge(d.deployment_status) }}</td>
+              <td class="small text-body-secondary">{{ d.deployed_at.strftime('%Y-%m-%d %H:%M') }} UTC</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="4" class="text-body-secondary p-3">No deployments in this period.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between">Recent activity <a class="small" href="{{ url_for('main.activity_log') }}">All</a></div>
+      <ul class="list-group list-group-flush small">
+        {% for a in activities %}
+          <li class="list-group-item d-flex justify-content-between gap-2">
+            <span>{% if a.activity_status != 'success' %}<i class="bi bi-exclamation-circle text-danger"></i> {% endif %}{{ a.activity }}</span>
+            <span class="text-body-secondary text-nowrap">{{ a.created_at.strftime('%m-%d %H:%M') }}</span>
+          </li>
+        {% else %}
+          <li class="list-group-item text-body-secondary">No activity yet.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

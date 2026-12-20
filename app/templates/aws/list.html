@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "macros.html" import status_badge %}
+{% block title %}AWS Connections{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">AWS Connections</h1>
+  <a class="btn btn-primary" href="{{ url_for('aws_connections.new') }}"><i class="bi bi-plus-lg"></i> Connect AWS account</a>
+</div>
+<div class="row g-3">
+  {% for c in connections %}
+  <div class="col-md-6 col-xl-4">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="d-flex justify-content-between"><h2 class="h5">{{ c.name }}</h2>{{ status_badge(c.status) }}</div>
+        <dl class="row small mb-0">
+          <dt class="col-5">Access key</dt><dd class="col-7"><code>AKIA••••{{ c.access_key_last4 }}</code></dd>
+          <dt class="col-5">Region</dt><dd class="col-7">{{ c.default_region }}</dd>
+          <dt class="col-5">Key pair</dt><dd class="col-7">{{ c.key_pair_name }}</dd>
+          <dt class="col-5">Account</dt><dd class="col-7">{{ c.account_id or '—' }}</dd>
+        </dl>
+        <a class="stretched-link" href="{{ url_for('aws_connections.detail', conn_id=c.id) }}"><span class="visually-hidden">Open</span></a>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="col-12">
+    <div class="card"><div class="card-body">
+      <p>No AWS account connected yet. You need a <strong>dedicated IAM user</strong> (not root) with the policy from
+      <code>docs/architecture.md §11.3</code>, an <strong>EC2 key pair</strong> in your region, and its <strong>.pem</strong> file on this machine.</p>
+      <a class="btn btn-primary" href="{{ url_for('aws_connections.new') }}">Connect AWS account</a>
+    </div></div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

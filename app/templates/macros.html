@@ -1,0 +1,43 @@
+{% macro field(f, help=None, type=None) %}
+  <div class="mb-3">
+    {% if f.type == 'BooleanField' %}
+      <div class="form-check">
+        {{ f(class_='form-check-input') }} {{ f.label(class_='form-check-label') }}
+      </div>
+    {% else %}
+      {{ f.label(class_='form-label') }}
+      {% set cls = 'form-select' if f.type == 'SelectField' else 'form-control' %}
+      {{ f(class_=cls ~ (' is-invalid' if f.errors else ''), **kwargs) }}
+    {% endif %}
+    {% for e in f.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+    {% if help or f.description %}<div class="form-text">{{ help or f.description }}</div>{% endif %}
+  </div>
+{% endmacro %}
+
+{% macro status_badge(status) %}
+  {% set map = {
+    'Running': 'success', 'Rolled Back': 'warning', 'Failed': 'danger', 'Pending': 'secondary',
+    'Validating': 'info', 'Provisioning': 'info', 'Installing': 'info', 'Deploying': 'primary',
+    'Health Checking': 'primary', 'Rolling Back': 'warning', 'Registered': 'secondary',
+    'Not Deployed': 'secondary', 'Stopped': 'dark', 'Passed': 'success', 'Warning': 'warning',
+    'verified': 'success', 'failed': 'danger', 'unverified': 'secondary', 'running': 'success',
+    'stopped': 'dark', 'provisioning': 'info', 'destroying': 'warning', 'accepted': 'success',
+    'deployed': 'success', 'rejected': 'danger', 'archived': 'secondary', 'enabled': 'success',
+    'disabled': 'secondary'} %}
+  <span class="badge text-bg-{{ map.get(status, 'secondary') }}">{{ status }}</span>
+{% endmacro %}
+
+{% macro check_list(checks) %}
+  <ul class="list-group list-group-flush check-list">
+  {% for c in checks %}
+    <li class="list-group-item d-flex gap-2 align-items-start">
+      {% if c.status == 'pass' %}<i class="bi bi-check-circle-fill text-success"></i>
+      {% elif c.status == 'warn' %}<i class="bi bi-exclamation-triangle-fill text-warning"></i>
+      {% else %}<i class="bi bi-x-circle-fill text-danger"></i>{% endif %}
+      <div><strong>{{ c.name }}</strong><div class="small text-body-secondary">{{ c.message }}</div></div>
+    </li>
+  {% endfor %}
+  </ul>
+{% endmacro %}
+
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
