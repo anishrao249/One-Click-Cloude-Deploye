@@ -110,8 +110,9 @@ Shared by the web app and the worker, so business rules live in one place and ar
 
 A separate process (`python worker.py`) with three loops:
 
-1. **Job runner**: claims rows from the `jobs` table (`SELECT … FOR UPDATE SKIP LOCKED`, MySQL 8+) and runs them in a
-   `ThreadPoolExecutor` (configurable concurrency, default 3 deployments). Job types: `deploy`, `redeploy`,
+1. **Job runner**: claims rows from the `jobs` table with an atomic conditional update
+   (`UPDATE jobs SET status='running' … WHERE id=? AND status='queued'`; only a row count of 1 wins, which is
+   portable to SQLite) and runs them in a `ThreadPoolExecutor` (configurable concurrency, default 3 deployments). Job types: `deploy`, `redeploy`,
    `rollback`, `instance_action`, `app_action`, `destroy`, `env_apply`.
 2. **Scheduler** (APScheduler): health checks (every 30–60 s, configurable), scheduled start/stop tasks (every minute),
    cost snapshot (hourly), stale-job recovery (every 5 min).
@@ -206,7 +207,7 @@ configurable threshold are processed as a `package_process` job.
 
 | # | Step | Rules |
 |---|---|---|
-| 1 | **Pre-check** (before bytes are sent) | Browser computes SHA-256 with Web Crypto (streaming via `hash-wasm` for large files). `POST /api/packages/precheck` returns `409` if a matching package exists (§10). Client hashes are a UX optimisation only; the server always recomputes |
+| 1 | **Pre-check** (before bytes are sent) | Browser computes SHA-256 with Web Crypto (`crypto.subtle`, available on localhost/HTTPS; without it the pre-check is skipped and checkpoint 2 still applies). `POST /api/packages/precheck` returns `409` if a matching package exists (§10). Client hashes are a UX optimisation only; the server always recomputes |
 | 2 | **Receive** | `MAX_CONTENT_LENGTH` (default 200 MB). Must be a real ZIP (magic bytes `PK\x03\x04`), not just a `.zip` extension. Stream to `storage/incoming/` while computing `archive_sha256` |
 | 3 | **Zip guard** | Reject: absolute paths, `..` segments (zip-slip), drive letters, symlinks (Unix mode in `external_attr`), encrypted entries, > 20 000 entries, total uncompressed > 1 GB, per-entry compression ratio > 100:1 (zip bomb). Never use `ZipFile.extractall` on unchecked input; extract entry by entry to a resolved path that is verified to stay inside the staging dir |
 | 4 | **Normalize** | If every entry shares one top-level folder (typical "zip the folder" output), strip it. Drop OS junk: `__MACOSX/`, `.DS_Store`, `Thumbs.db`, `desktop.ini`. Drop rebuildable or secret-bearing dirs: `.git/`, `node_modules/`, `vendor/`, `venv/`, `.venv/`, `__pycache__/` (dependencies are installed on the server). Normalize paths to `/` |
@@ -455,17 +456,17 @@ flowchart TD
 The database itself enforces uniqueness, so two simultaneous uploads cannot both slip through:
 
 ```sql
-ALTER TABLE source_packages
-  ADD COLUMN dedupe_key CHAR(64)
-    GENERATED ALWAYS AS (
-      CASE WHEN status IN ('accepted','deployed') THEN content_hash ELSE NULL END
-    ) STORED,
-  ADD UNIQUE KEY uq_source_packages_dedupe (dedupe_key),
-  ADD KEY ix_source_packages_archive (archive_sha256);
+-- source_packages (created by the Alembic migration)
+dedupe_key   VARCHAR(80) NULL,          -- content_hash (global scope) or "<owner_id>:<content_hash>" (per_user)
+UNIQUE KEY uq_source_packages_dedupe_key (dedupe_key),
+KEY ix_source_packages_archive_sha256 (archive_sha256),
+KEY ix_source_packages_content_hash (content_hash)
 ```
 
-* Rejected, failed and archived packages produce `NULL` and do **not** hold the slot. MySQL unique indexes allow
-  many `NULL`s.
+* The application sets `dedupe_key` when a package is accepted and leaves it `NULL` for rejected, failed and
+  archived packages. Those therefore do **not** hold the slot, because MySQL unique indexes allow many
+  `NULL`s. *(Implementation note: an app-maintained column was chosen over a MySQL `GENERATED` column so the same
+  schema also runs on SQLite for tests and quick starts.)*
 * Insert inside a transaction and catch `IntegrityError` → duplicate. No check-then-insert race.
 * **Scope** is a platform setting: `global` (default, a project can exist once on the platform) or `per_user`. For
   `per_user` the generated key becomes `CONCAT(owner_id, ':', content_hash)`.
@@ -753,7 +754,7 @@ flowchart LR
     end
     T --> J[("jobs")]
     subgraph Worker
-      C["claim: SELECT … FOR UPDATE SKIP LOCKED<br/>WHERE status='queued' AND run_after<=NOW()"] --> X["run pipeline in thread pool"]
+      C["claim: UPDATE jobs SET status='running'<br/>WHERE id=? AND status='queued' (rowcount = 1 wins)"] --> X["run pipeline in thread pool"]
       X --> S["update deployment stage + logs"]
       X --> D{"result"}
       D -- ok --> OK["job done, deployment Running"]
@@ -810,7 +811,8 @@ One click deployment/
 `paramiko`, `cryptography`, `pydantic>=2`, `APScheduler`, `requests`, `python-dotenv`, `waitress`; dev/test:
 `pytest`, `pytest-cov`, `moto[ec2,ssm,sts]`, `freezegun`.
 
-Front-end: Bootstrap 5, Chart.js, `hash-wasm` (streaming SHA-256 in the browser), all vendored with no build step.
+Front-end: Bootstrap 5 + Bootstrap Icons (vendored in `app/static/vendor`, no build step, no CDN so the CSP can
+stay `'self'`), Web Crypto for SHA-256. Chart.js is added with the Phase 8 dashboard charts.
 
 ---
 

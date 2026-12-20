@@ -6,6 +6,25 @@
 
 ---
 
+## 0. Progress (updated 2026-12-20)
+
+| Phase | Status |
+|---|---|
+| P0 Setup & skeleton | ✅ Done: Flask factory, config/.env, SQLAlchemy + Alembic, Bootstrap UI, worker, samples |
+| P1 Auth, RBAC, activity | ✅ Done: register/login/logout/reset, scrypt hashing, CSRF, rate limits, admin/developer roles, ownership checks, activity log |
+| P2 AWS connection & preflight | ✅ Done: encrypted credentials, STS/key pair/PEM fingerprint checks, dry-run permission checklist, metadata API |
+| P3 Apps + ZIP upload & validation | ✅ Done: zip guard, normalization, type detection, validation report, fingerprints, deterministic artifact |
+| P4 EC2 config JSON & provisioning | ✅ Done: JSON spec (pydantic), AWS dry-run validation, tagged SG + EC2 (IMDSv2, encrypted EBS), resource tracking |
+| P5 Deploy engine + 5 templates | ✅ Code done and tested against mocked AWS/SSH. ⏳ **Needs a first real run on AWS** for each template |
+| P6 Duplicate detection | ✅ Done early: all three checkpoints + UNIQUE index |
+| P7 Management features | 🟡 Partly: env vars, auto-rollback, notifications, EC2 start/stop/reboot done. Still to do: manual rollback UI, deployment compare, periodic health monitoring |
+| P8 Monitoring & cost | 🟡 Partly: dashboard KPIs, environment destroy, activity log done. Still to do: cost estimation, schedules, resources page, charts |
+| P9 Hardening & release | ⏳ Not started |
+
+The open questions in §9 currently use their defaults.
+
+---
+
 ## 1. Goal
 
 Build a web platform where a developer:
