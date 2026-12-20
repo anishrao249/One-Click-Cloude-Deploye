@@ -1,0 +1,3 @@
+php_bootstrap
+systemctl restart apache2
+mark_bootstrapped

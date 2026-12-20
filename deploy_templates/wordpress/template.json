@@ -1,0 +1,12 @@
+{
+  "slug": "wordpress",
+  "name": "WordPress (Apache + PHP)",
+  "app_type": "wordpress",
+  "version": "1.0.0",
+  "description": "Apache 2 + PHP 8.3 with WordPress extensions, persistent wp-content/uploads, wp-config.php generated from DB_NAME / DB_USER / DB_PASSWORD / DB_HOST (or a local MySQL server).",
+  "needs_port": false,
+  "default_port": null,
+  "default_entry_point": null,
+  "local_mysql_default": true,
+  "env_defaults": {}
+}

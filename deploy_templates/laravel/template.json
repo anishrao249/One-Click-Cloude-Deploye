@@ -1,0 +1,19 @@
+{
+  "slug": "laravel",
+  "name": "Laravel (Apache + Composer)",
+  "app_type": "laravel",
+  "version": "1.0.0",
+  "description": "Apache 2 + PHP 8.3, composer install --no-dev, persistent storage/, generated APP_KEY, document root public/. Set DEPLOYEASE_RUN_MIGRATIONS=true to run migrations.",
+  "needs_port": false,
+  "default_port": null,
+  "default_entry_point": null,
+  "local_mysql_default": false,
+  "env_defaults": {
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "LOG_CHANNEL": "stack",
+    "SESSION_DRIVER": "file",
+    "CACHE_STORE": "file",
+    "QUEUE_CONNECTION": "sync"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "slug": "php",
+  "name": "PHP (Apache)",
+  "app_type": "php",
+  "version": "1.0.0",
+  "description": "Apache 2 with mod_php 8.3 and common extensions, MySQL client libraries, Composer install when composer.json exists.",
+  "needs_port": false,
+  "default_port": null,
+  "default_entry_point": null,
+  "local_mysql_default": false,
+  "env_defaults": {}
+}

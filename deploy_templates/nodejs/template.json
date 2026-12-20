@@ -1,0 +1,12 @@
+{
+  "slug": "nodejs",
+  "name": "Node.js (PM2 + Nginx)",
+  "app_type": "nodejs",
+  "version": "1.0.0",
+  "description": "Node.js 22 LTS from NodeSource, npm ci/install, optional npm run build, PM2 process manager, Nginx reverse proxy on port 80.",
+  "needs_port": true,
+  "default_port": 3000,
+  "default_entry_point": null,
+  "local_mysql_default": false,
+  "env_defaults": {"NODE_ENV": "production"}
+}
