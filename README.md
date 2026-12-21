@@ -54,8 +54,15 @@ Two terminals:
 .\.venv\Scripts\python.exe worker.py    # background worker (deployments, EC2 actions, destroy)
 ```
 
-The **first account you register becomes the administrator.** Use `flask --app run create-admin` to create or
-promote one later.
+There are no default credentials: open http://127.0.0.1:5000/register and create an account. The **first account
+you register becomes the administrator.** To create or promote an admin from the terminal:
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app run create-admin
+```
+
+> Always use `.\.venv\Scripts\python.exe` (or activate the venv with `.\.venv\Scripts\Activate.ps1`). The plain
+> `python` / `flask` commands use your system Python, which does not have the project's packages.
 
 ## Try it
 
