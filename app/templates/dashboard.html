@@ -1,35 +1,44 @@
 {% extends "base.html" %}
 {% from "macros.html" import status_badge %}
 {% block title %}Dashboard{% endblock %}
+{% block breadcrumb %}Production Overview{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-  <h1 class="h3 mb-0">Dashboard</h1>
-  <div class="btn-group btn-group-sm" role="group" aria-label="Date range">
-    {% for key, label in [('today','Today'),('7d','Last 7 days'),('30d','Last 30 days'),('all','All time')] %}
-      <a class="btn btn-outline-secondary {{ 'active' if range == key }}" href="{{ url_for('main.dashboard', range=key) }}">{{ label }}</a>
-    {% endfor %}
+<div class="de-page-head">
+  <div>
+    <h1 class="de-page-title">Production Overview</h1>
+    <p class="de-page-sub">Real-time AWS EC2 deployments, running instance cost estimates, and audit activity.</p>
+  </div>
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <div class="de-segmented" role="group" aria-label="Date range">
+      {% for key, label in [('today','Today'),('7d','Last 7 days'),('30d','Last 30 days'),('all','All time')] %}
+        <a class="{{ 'active' if range == key }}" href="{{ url_for('main.dashboard', range=key) }}">{{ label }}</a>
+      {% endfor %}
+    </div>
+    <a class="btn btn-primary btn-sm" href="{{ url_for('applications.new') }}"><i class="bi bi-plus-lg"></i> New application</a>
   </div>
 </div>
 
-<div class="row g-3 mb-4">
+<div class="de-kpi-grid">
   {% set tiles = [
-    ('Applications', stats.applications, 'bi-boxes', url_for('applications.index')),
-    ('Deployments', stats.deployments, 'bi-rocket-takeoff', url_for('deployments.index')),
-    ('Successful', stats.successful, 'bi-check-circle', url_for('deployments.index', status='Running')),
-    ('Failed', stats.failed, 'bi-x-circle', url_for('deployments.index', status='Failed')),
-    ('In progress', stats.active, 'bi-hourglass-split', url_for('deployments.index')),
-    ('Success rate', (stats.success_rate ~ '%') if stats.success_rate is not none else '—', 'bi-graph-up', None),
-    ('Running instances', stats.running_instances, 'bi-hdd-rack', None),
-    ('Stopped instances', stats.stopped_instances, 'bi-stop-circle', None),
+    ('Applications', stats.applications, 'muted', '↗', url_for('applications.index'), None),
+    ('Deployments', stats.deployments, 'muted', '↗', url_for('deployments.index'), None),
+    ('Successful', stats.successful, 'emerald', None, url_for('deployments.index', status='Running'), None),
+    ('Failed', stats.failed, 'crimson', None, url_for('deployments.index', status='Failed'), None),
+    ('In progress', stats.active, 'amber', None, url_for('deployments.index'), None),
+    ('Success rate', (stats.success_rate ~ '%') if stats.success_rate is not none else '—', 'muted', None, None, None),
+    ('Running instances', stats.running_instances, 'emerald', None, url_for('applications.index'), stats.stopped_instances ~ ' stopped'),
+    ('Est. monthly cost', '$' ~ ('%.2f' % cost.monthly_usd) ~ '/mo', 'emerald' if cost.monthly_usd > 0 else 'muted', None, '#ec2-cost', '~$' ~ ('%.4f' % cost.hourly_usd) ~ '/hr'),
   ] %}
-  {% for label, value, icon, link in tiles %}
-  <div class="col-6 col-md-3">
-    <div class="card stat-tile h-100">
-      <div class="card-body">
-        <div class="text-body-secondary small"><i class="bi {{ icon }}"></i> {{ label }}</div>
-        <div class="fs-3 fw-semibold">{% if link %}<a class="stretched-link text-reset text-decoration-none" href="{{ link }}">{{ value }}</a>{% else %}{{ value }}{% endif %}</div>
-      </div>
+  {% for label, value, dot_tone, arrow, link, sub in tiles %}
+  <div class="de-kpi-card">
+    <div class="de-kpi-label">
+      <span>{{ label }}</span>
+      {% if arrow %}<span>{{ arrow }}</span>{% else %}<span class="de-dot de-dot-{{ dot_tone }}"></span>{% endif %}
     </div>
+    <div class="de-kpi-val">
+      {% if link %}<a class="stretched-link text-reset text-decoration-none" href="{{ link }}">{{ value }}</a>{% else %}{{ value }}{% endif %}
+    </div>
+    {% if sub %}<div class="de-kpi-sub mono">{{ sub }}</div>{% endif %}
   </div>
   {% endfor %}
 </div>
@@ -37,51 +46,132 @@
 {% if stats.applications == 0 %}
 <div class="card mb-4 border-primary">
   <div class="card-body">
-    <h2 class="h5">Get started</h2>
-    <ol class="mb-3">
+    <h2 class="h5 mb-2">Get started</h2>
+    <ol class="mb-3 text-body-secondary">
       <li><a href="{{ url_for('aws_connections.new') }}">Connect your AWS account</a> (IAM access key, key pair and .pem path) and verify it.</li>
       <li><a href="{{ url_for('applications.new') }}">Register an application</a> and upload your project ZIP.</li>
       <li>Configure the EC2 instance, then click <strong>Deploy</strong>.</li>
     </ol>
-    <a class="btn btn-primary" href="{{ url_for('applications.new') }}"><i class="bi bi-plus-lg"></i> New application</a>
+    <a class="btn btn-primary btn-sm" href="{{ url_for('applications.new') }}"><i class="bi bi-plus-lg"></i> New application</a>
   </div>
 </div>
 {% endif %}
 
+<!-- Estimated Running EC2 Cost Breakdown -->
+<div class="card mb-4" id="ec2-cost">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span>Estimated EC2 Cost Breakdown</span>
+    <span class="mono small text-body-secondary">
+      {{ cost.running_count }} running · {{ cost.stopped_count }} stopped · {{ stats.managed_resources }} managed AWS resource(s)
+    </span>
+  </div>
+  <div class="card-body border-bottom">
+    <div class="de-cost-strip">
+      <div class="de-cost-metric">
+        <div class="de-meta-label">Hourly run rate</div>
+        <div class="de-cost-val">${{ '%.4f' % cost.hourly_usd }}</div>
+      </div>
+      <div class="de-cost-metric">
+        <div class="de-meta-label">Daily run rate</div>
+        <div class="de-cost-val">${{ '%.2f' % cost.daily_usd }}</div>
+      </div>
+      <div class="de-cost-metric">
+        <div class="de-meta-label">Monthly estimate (730h)</div>
+        <div class="de-cost-val">${{ '%.2f' % cost.monthly_usd }}</div>
+        <div class="small text-body-secondary mono">Compute ${{ '%.2f' % cost.compute_monthly_usd }} + EBS ${{ '%.2f' % cost.storage_monthly_usd }}</div>
+      </div>
+      <div class="de-cost-metric">
+        <div class="de-meta-label">Est. accrued since launch</div>
+        <div class="de-cost-val">${{ '%.2f' % cost.accrued_usd }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead>
+        <tr>
+          <th>Application</th>
+          <th>Instance</th>
+          <th>Configuration</th>
+          <th>Region</th>
+          <th>Status</th>
+          <th class="text-end">Compute / hr</th>
+          <th class="text-end">EBS / mo</th>
+          <th class="text-end">Est. Monthly</th>
+          <th class="text-end">Accrued</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for item in cost['items'] %}
+        <tr>
+          <td><a href="{{ url_for('applications.detail', app_id=item.app_id) }}">{{ item.app_name }}</a> <span class="mono text-body-secondary">({{ item.env_name }})</span></td>
+          <td class="mono">{{ item.instance_id }}</td>
+          <td class="mono text-body-secondary">
+            {{ item.instance_type }}{% if item.vcpu %} · {{ item.vcpu }} vCPU, {{ item.memory_gib }} GiB{% endif %} · {{ item.storage_gb }} GiB {{ item.volume_type }}
+          </td>
+          <td class="mono text-body-secondary">{{ item.region }}</td>
+          <td>{{ status_badge(item.status) }}</td>
+          <td class="mono text-end">{% if item.priced %}${{ '%.4f' % item.compute_hourly_usd }}{% else %}<span class="text-body-secondary">n/a</span>{% endif %}</td>
+          <td class="mono text-end">${{ '%.2f' % item.storage_monthly_usd }}</td>
+          <td class="mono text-end fw-semibold">${{ '%.2f' % item.total_monthly_usd }}</td>
+          <td class="mono text-end text-body-secondary">${{ '%.2f' % item.accrued_usd }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="9" class="text-body-secondary p-4">No active EC2 instances. Estimated cost is $0.00/mo.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card-footer small text-body-secondary">
+    Estimated using approximate Linux on-demand <code>us-east-1</code> rates (<code>730 hrs/mo</code>, <code>gp3</code> $0.08/GiB-mo, <code>gp2</code> $0.10/GiB-mo) — for reference only, not actual AWS billing. Stopped instances incur EBS storage only.
+    {% if cost.unpriced_count %} {{ cost.unpriced_count }} instance(s) use a type without a built-in rate hint.{% endif %}
+  </div>
+</div>
+
 <div class="row g-4">
-  <div class="col-lg-7">
+  <div class="col-xl-7">
     <div class="card h-100">
-      <div class="card-header">Recent deployments</div>
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Recent Deployments</span>
+        <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('deployments.index') }}">All deployments →</a>
+      </div>
       <div class="table-responsive">
-        <table class="table table-sm table-hover mb-0 align-middle">
-          <thead><tr><th>#</th><th>Application</th><th>Status</th><th>When</th></tr></thead>
+        <table class="table table-hover align-middle">
+          <thead><tr><th>#</th><th>Application</th><th>Status</th><th>Region</th><th>Started (UTC)</th></tr></thead>
           <tbody>
           {% for d in recent %}
             <tr>
-              <td><a href="{{ url_for('deployments.detail', dep_id=d.id) }}">#{{ d.id }}</a></td>
-              <td>{{ d.application.app_name }}</td>
+              <td class="mono"><a href="{{ url_for('deployments.detail', dep_id=d.id) }}">#{{ d.id }}</a></td>
+              <td><a href="{{ url_for('applications.detail', app_id=d.application_id) }}">{{ d.application.app_name }}</a></td>
               <td>{{ status_badge(d.deployment_status) }}</td>
-              <td class="small text-body-secondary">{{ d.deployed_at.strftime('%Y-%m-%d %H:%M') }} UTC</td>
+              <td class="mono text-body-secondary">{{ d.region or '—' }}</td>
+              <td class="mono text-body-secondary">{{ d.deployed_at.strftime('%Y-%m-%d %H:%M') }}</td>
             </tr>
           {% else %}
-            <tr><td colspan="4" class="text-body-secondary p-3">No deployments in this period.</td></tr>
+            <tr><td colspan="5" class="text-body-secondary p-4">No deployments in this period.</td></tr>
           {% endfor %}
           </tbody>
         </table>
       </div>
     </div>
   </div>
-  <div class="col-lg-5">
+  <div class="col-xl-5">
     <div class="card h-100">
-      <div class="card-header d-flex justify-content-between">Recent activity <a class="small" href="{{ url_for('main.activity_log') }}">All</a></div>
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Recent Activity</span>
+        <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.activity_log') }}">All activity →</a>
+      </div>
       <ul class="list-group list-group-flush small">
         {% for a in activities %}
-          <li class="list-group-item d-flex justify-content-between gap-2">
-            <span>{% if a.activity_status != 'success' %}<i class="bi bi-exclamation-circle text-danger"></i> {% endif %}{{ a.activity }}</span>
-            <span class="text-body-secondary text-nowrap">{{ a.created_at.strftime('%m-%d %H:%M') }}</span>
+          <li class="list-group-item d-flex justify-content-between align-items-center gap-3">
+            <span class="d-flex align-items-center gap-2">
+              <span class="de-dot {{ 'de-dot-emerald' if a.activity_status == 'success' else 'de-dot-crimson' }}"></span>
+              <span>{{ a.activity }}</span>
+            </span>
+            <span class="mono text-body-secondary text-nowrap">{{ a.created_at.strftime('%m-%d %H:%M') }}</span>
           </li>
         {% else %}
-          <li class="list-group-item text-body-secondary">No activity yet.</li>
+          <li class="list-group-item text-body-secondary p-4">No activity yet.</li>
         {% endfor %}
       </ul>
     </div>

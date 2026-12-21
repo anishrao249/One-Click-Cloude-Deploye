@@ -7,6 +7,7 @@ from flask_login import current_user, login_required
 from ..extensions import db
 from ..models import (ActivityLog, Application, Deployment, DeployStatus, Environment, Notification,
                       ResourceTracking, utcnow)
+from ..services import cost
 
 bp = Blueprint("main", __name__)
 
@@ -46,10 +47,13 @@ def dashboard():
         "managed_resources": _scoped(ResourceTracking.query, ResourceTracking, ResourceTracking.owner_id)
         .filter(ResourceTracking.deleted_at.is_(None)).count(),
     }
+    active_envs = envs.order_by(Environment.id.desc()).all()
+    cost_summary = cost.summarize_environments(active_envs)
     recent = deps.order_by(Deployment.id.desc()).limit(8).all()
     activities = _scoped(ActivityLog.query, ActivityLog, ActivityLog.user_id) \
         .order_by(ActivityLog.id.desc()).limit(8).all()
-    return render_template("dashboard.html", stats=stats, recent=recent, activities=activities, range=rng)
+    return render_template("dashboard.html", stats=stats, cost=cost_summary, recent=recent,
+                           activities=activities, range=rng)
 
 
 @bp.get("/notifications")
