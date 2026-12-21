@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DeployEase — Frontend Demo Showcase (5 Concepts)</title>
+  <style>
+    :root {
+      --bg: #09090b;
+      --surface: #121216;
+      --surface-hover: #18181e;
+      --border: #27272a;
+      --text: #fafafa;
+      --muted: #a1a1aa;
+      --accent: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 20% 0%, #181826 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 40px 48px 64px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 24px;
+      padding-bottom: 28px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 36px;
+    }
+    .eyebrow {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #4edea3;
+      margin-bottom: 10px;
+    }
+    h1 { margin: 0; font-size: 32px; font-weight: 600; letter-spacing: -0.025em; }
+    .subtitle { margin: 8px 0 0; color: var(--muted); font-size: 15px; max-width: 720px; line-height: 1.5; }
+    .meta-pills { display: flex; gap: 10px; flex-wrap: wrap; }
+    .pill {
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 24px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+    }
+    .card:hover { transform: translateY(-3px); border-color: #3f3f46; background: var(--surface-hover); }
+    .preview {
+      height: 180px;
+      padding: 18px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+    .preview-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .dots { display: flex; gap: 6px; }
+    .dots span { width: 8px; height: 8px; border-radius: 50%; opacity: 0.7; }
+    .swatches { display: flex; gap: 6px; }
+    .swatch { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.18); }
+    .mini-wire {
+      display: grid;
+      grid-template-columns: 44px 1fr;
+      gap: 10px;
+      height: 104px;
+    }
+    .mini-rail, .mini-main { border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); }
+    .mini-main { padding: 10px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .mini-box { border-radius: 5px; opacity: 0.85; }
+    .body { padding: 22px; display: flex; flex-direction: column; flex: 1; gap: 12px; }
+    .num { font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+    h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.015em; }
+    .desc { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.55; flex: 1; }
+    .tags { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tag {
+      font-size: 11px; padding: 4px 9px; border-radius: 6px;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); color: #d4d4d8;
+    }
+    .actions { display: flex; gap: 10px; margin-top: 6px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      text-decoration: none; font-size: 13px; font-weight: 600;
+      padding: 10px 16px; border-radius: 8px; transition: opacity 0.15s ease;
+    }
+    .btn-primary { background: #ffffff; color: #09090b; flex: 1; }
+    .btn-primary:hover { opacity: 0.9; }
+    footer {
+      margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border);
+      color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="eyebrow">DeployEase · Frontend Concept Exploration</div>
+      <h1>Five Full-Width Desktop UI Demos</h1>
+      <p class="subtitle">Each concept implements the complete DeployEase workflow — Dashboard, Applications, 4-Step Deploy Workbench, EC2 Dry-Run Config, Live 7-Stage Pipeline &amp; SSH Logs, AWS Connections, Activity, Notifications, Admin, and Auth — with interactive navigation across every button.</p>
+    </div>
+    <div class="meta-pills">
+      <span class="pill">5 Interactive Concepts</span>
+      <span class="pill">Full-Width Desktop</span>
+      <span class="pill">HTML · CSS · JS</span>
+    </div>
+  </header>
+
+  <section class="grid">
+    <article class="card">
+      <div class="preview" style="background:#0e0e10;">
+        <div class="preview-bar">
+          <div class="dots"><span style="background:#ff5f56"></span><span style="background:#ffbd2e"></span><span style="background:#27c93f"></span></div>
+          <div class="swatches"><span class="swatch" style="background:#0e0e10"></span><span class="swatch" style="background:#1c1b1d"></span><span class="swatch" style="background:#ffffff"></span><span class="swatch" style="background:#4edea3"></span></div>
+        </div>
+        <div class="mini-wire">
+          <div class="mini-rail" style="background:#18181b;"></div>
+          <div class="mini-main" style="background:#131315;">
+            <div class="mini-box" style="background:#27272a;grid-column:span 3;height:22px;"></div>
+            <div class="mini-box" style="background:#1f2937;"></div>
+            <div class="mini-box" style="background:#1f2937;"></div>
+            <div class="mini-box" style="background:#064e3b;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="body">
+        <div class="num">Demo 01 · Vercel / Linear Inspired</div>
+        <h2>Obsidian Console</h2>
+        <p class="desc">Ultra-crisp dark obsidian workspace with a 64px icon rail, hairline borders, monochrome white CTAs, emerald telemetry dots, and a full-width bento command grid.</p>
+        <div class="tags"><span class="tag">Dark Minimal</span><span class="tag">64px Icon Rail</span><span class="tag">Bento KPIs</span></div>
+        <div class="actions"><a class="btn btn-primary" href="demo-1/index.html">Open Demo 1 →</a></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="preview" style="background:#f9f9f9;color:#111;">
+        <div class="preview-bar">
+          <div class="dots"><span style="background:#ef4444"></span><span style="background:#f59e0b"></span><span style="background:#10b981"></span></div>
+          <div class="swatches"><span class="swatch" style="background:#f9f9f9;border-color:#d4d4d8"></span><span class="swatch" style="background:#ffffff;border-color:#d4d4d8"></span><span class="swatch" style="background:#4f46e5"></span><span class="swatch" style="background:#18181b"></span></div>
+        </div>
+        <div class="mini-wire" style="grid-template-columns:1fr;">
+          <div class="mini-main" style="background:#ffffff;border-color:#e4e4e7;">
+            <div class="mini-box" style="background:#eef2ff;grid-column:span 3;height:20px;border:1px solid #c7d2fe;"></div>
+            <div class="mini-box" style="background:#f4f4f5;grid-column:span 2;"></div>
+            <div class="mini-box" style="background:#4f46e5;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="body">
+        <div class="num">Demo 02 · Swiss / Stripe Inspired</div>
+        <h2>Daylight Editorial</h2>
+        <p class="desc">Warm alabaster canvas, pure white elevated cards, electric indigo primary actions, top command bar, and an airy two-column application workbench.</p>
+        <div class="tags"><span class="tag">Light Minimal</span><span class="tag">Top Navigation</span><span class="tag">Indigo Accent</span></div>
+        <div class="actions"><a class="btn btn-primary" href="demo-2/index.html">Open Demo 2 →</a></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="preview" style="background:radial-gradient(#1e293b 1px, #0a0e15 1px);background-size:14px 14px;">
+        <div class="preview-bar">
+          <div class="dots"><span style="background:#4cd7f6"></span><span style="background:#d0bcff"></span><span style="background:#ffb873"></span></div>
+          <div class="swatches"><span class="swatch" style="background:#0a0e15"></span><span class="swatch" style="background:#131924"></span><span class="swatch" style="background:#4cd7f6"></span><span class="swatch" style="background:#d0bcff"></span></div>
+        </div>
+        <div class="mini-wire" style="grid-template-columns:1fr;">
+          <div class="mini-main" style="background:rgba(19,25,36,0.9);border-color:#1e3a4c;align-items:center;">
+            <div class="mini-box" style="background:#164e63;height:44px;"></div>
+            <div class="mini-box" style="background:#3b0764;height:44px;"></div>
+            <div class="mini-box" style="background:#064e3b;height:44px;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="body">
+        <div class="num">Demo 03 · Railway Spatial Canvas</div>
+        <h2>Topology Studio</h2>
+        <p class="desc">Dot-grid spatial canvas featuring an interactive visual AWS architecture flow (ZIP → SG → EC2 → Runtime → Live URL) paired with a split live-log drawer.</p>
+        <div class="tags"><span class="tag">Spatial Canvas</span><span class="tag">Topology Map</span><span class="tag">Cyan &amp; Violet</span></div>
+        <div class="actions"><a class="btn btn-primary" href="demo-3/index.html">Open Demo 3 →</a></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="preview" style="background:#f2f4f7;color:#191c1e;">
+        <div class="preview-bar">
+          <div class="dots"><span style="background:#006948"></span><span style="background:#0284c7"></span><span style="background:#64748b"></span></div>
+          <div class="swatches"><span class="swatch" style="background:#f2f4f7;border-color:#cbd5e1"></span><span class="swatch" style="background:#ffffff;border-color:#cbd5e1"></span><span class="swatch" style="background:#006948"></span><span class="swatch" style="background:#0f172a"></span></div>
+        </div>
+        <div class="mini-wire">
+          <div class="mini-rail" style="background:#ffffff;border-color:#d8dee6;"></div>
+          <div class="mini-main" style="background:#ffffff;border-color:#d8dee6;">
+            <div class="mini-box" style="background:#d1fae5;grid-column:span 3;height:22px;"></div>
+            <div class="mini-box" style="background:#f1f5f9;"></div>
+            <div class="mini-box" style="background:#f1f5f9;"></div>
+            <div class="mini-box" style="background:#f1f5f9;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="body">
+        <div class="num">Demo 04 · Render Scandinavian Light</div>
+        <h2>Nordic Air</h2>
+        <p class="desc">High-contrast cool-slate DevOps workspace with a structured 248px navigation sidebar, emerald operational indicators, and crisp dry-run checklists.</p>
+        <div class="tags"><span class="tag">High-Contrast Light</span><span class="tag">248px Sidebar</span><span class="tag">Emerald Teal</span></div>
+        <div class="actions"><a class="btn btn-primary" href="demo-4/index.html">Open Demo 4 →</a></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="preview" style="background:#111214;">
+        <div class="preview-bar">
+          <div class="dots"><span style="background:#f59e0b"></span><span style="background:#34d399"></span><span style="background:#8fd5ff"></span></div>
+          <div class="swatches"><span class="swatch" style="background:#111214"></span><span class="swatch" style="background:#181a1f"></span><span class="swatch" style="background:#f59e0b"></span><span class="swatch" style="background:#34d399"></span></div>
+        </div>
+        <div class="mini-wire">
+          <div class="mini-rail" style="background:#181a1f;border-color:#2a2c32;"></div>
+          <div class="mini-main" style="background:#181a1f;border-color:#2a2c32;grid-template-columns:1.5fr 1fr;">
+            <div class="mini-box" style="background:#0d0e10;grid-row:span 2;border:1px solid #2e2f36;"></div>
+            <div class="mini-box" style="background:#78350f;"></div>
+            <div class="mini-box" style="background:#064e3b;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="body">
+        <div class="num">Demo 05 · Raycast / Coolify Precision</div>
+        <h2>Terminal Command</h2>
+        <p class="desc">Warm charcoal keyboard-first command console featuring an interactive ⌘K navigation palette, environment switcher pills, and split-pane terminal + secrets vault.</p>
+        <div class="tags"><span class="tag">Command-First</span><span class="tag">⌘K Palette</span><span class="tag">Amber &amp; Mint</span></div>
+        <div class="actions"><a class="btn btn-primary" href="demo-5/index.html">Open Demo 5 →</a></div>
+      </div>
+    </article>
+  </section>
+
+  <footer>
+    <span>DeployEase · Navigation-only frontend prototypes (Flask, Laravel, Node.js, PHP, WordPress → AWS EC2)</span>
+    <span>Folder: <code>demo-designs/</code></span>
+  </footer>
+</body>
+</html>

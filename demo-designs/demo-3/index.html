@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DeployEase — Demo 3: Topology Studio</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="shell" class="shell">
+    <header class="studio-bar">
+      <div class="bar-left">
+        <a href="../index.html" class="pill-back">← Demos</a>
+        <div class="brand" data-nav="dashboard">
+          <span class="orb"></span>
+          <span>DeployEase</span>
+          <span class="studio-tag">Topology</span>
+        </div>
+        <nav class="bar-nav">
+          <button class="nav-tab" data-nav="dashboard">Topology Canvas</button>
+          <button class="nav-tab" data-nav="applications">Applications</button>
+          <button class="nav-tab" data-nav="deployments">Deployments</button>
+          <button class="nav-tab" data-nav="aws">AWS Connections</button>
+          <button class="nav-tab" data-nav="activity">Activity</button>
+          <button class="nav-tab" data-nav="admin-templates">Admin</button>
+        </nav>
+      </div>
+      <div class="bar-right">
+        <span class="env-badge"><span class="cyan-dot"></span> ap-south-1 · prod</span>
+        <button class="icon-pill" data-nav="notifications" title="Notifications">🔔 <span id="notif-badge">2</span></button>
+        <button class="btn-ghost" data-nav="auth">Anish · Sign out</button>
+        <button class="btn-cyan" data-nav="app-new">+ New App</button>
+      </div>
+    </header>
+
+    <main id="canvas" class="canvas-area"></main>
+  </div>
+  <div id="toast-box" class="toast-box"></div>
+  <script src="app.js"></script>
+</body>
+</html>

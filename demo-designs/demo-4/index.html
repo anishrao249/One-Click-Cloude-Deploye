@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DeployEase — Demo 4: Nordic Air</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="shell" class="shell">
+    <aside class="sidebar">
+      <div class="sb-top">
+        <a href="../index.html" class="back-chip">← Demos</a>
+        <div class="sb-brand" data-nav="dashboard">
+          <span class="sb-logo">D</span>
+          <div><strong>DeployEase</strong><small>Cloud Control</small></div>
+        </div>
+      </div>
+
+      <div class="sb-group">
+        <div class="sb-label">Overview</div>
+        <button class="sb-link" data-nav="dashboard">Dashboard</button>
+        <button class="sb-link" data-nav="notifications">Notifications <span id="sb-notif" class="sb-count">2</span></button>
+        <button class="sb-link" data-nav="activity">Activity Audit</button>
+      </div>
+
+      <div class="sb-group">
+        <div class="sb-label">Workloads</div>
+        <button class="sb-link" data-nav="applications">Applications</button>
+        <button class="sb-link" data-nav="app-new">Register App</button>
+        <button class="sb-link" data-nav="deployments">Deployments</button>
+      </div>
+
+      <div class="sb-group">
+        <div class="sb-label">Infrastructure</div>
+        <button class="sb-link" data-nav="aws">AWS Connections</button>
+        <button class="sb-link" data-nav="aws-new">Connect Account</button>
+      </div>
+
+      <div class="sb-group">
+        <div class="sb-label">Administration</div>
+        <button class="sb-link" data-nav="admin-users">Users &amp; Roles</button>
+        <button class="sb-link" data-nav="admin-templates">Stack Templates</button>
+      </div>
+
+      <div class="sb-foot">
+        <div class="worker-card"><span class="dot-ok"></span> Worker Online (3 threads)</div>
+        <button class="sb-link" data-nav="auth">Sign out · Anish Rao</button>
+      </div>
+    </aside>
+
+    <div class="content-wrap">
+      <main id="main" class="main"></main>
+    </div>
+  </div>
+  <div id="toasts" class="toasts"></div>
+  <script src="app.js"></script>
+</body>
+</html>

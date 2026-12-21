@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DeployEase — Demo 5: Terminal Command</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="shell" class="shell">
+    <aside class="cmd-sidebar">
+      <div class="sb-header">
+        <a href="../index.html" class="back-pill">← Demos</a>
+        <div class="brand-lock" data-nav="dashboard">
+          <span class="amber-sq">⚡</span>
+          <div><strong>DeployEase</strong><small>Command v2</small></div>
+        </div>
+      </div>
+
+      <nav class="sb-nav">
+        <button class="sb-item" data-nav="deployment-detail">Live Runner</button>
+        <button class="sb-item" data-nav="dashboard">Overview</button>
+        <button class="sb-item" data-nav="applications">Applications</button>
+        <button class="sb-item" data-nav="app-detail">App Workbench</button>
+        <button class="sb-item" data-nav="deployments">Deployments</button>
+        <button class="sb-item" data-nav="aws">AWS Connections</button>
+        <button class="sb-item" data-nav="activity">Activity Logs</button>
+        <button class="sb-item" data-nav="notifications">Notifications <span id="n-count" class="amber-pill">2</span></button>
+        <div class="sb-sep"></div>
+        <button class="sb-item" data-nav="admin-users">Admin · Users</button>
+        <button class="sb-item" data-nav="admin-templates">Admin · Stacks</button>
+      </nav>
+
+      <div class="sb-footer">
+        <div class="worker-chip"><span class="mint-dot"></span> Worker Online</div>
+        <button class="sb-item" data-nav="auth">Sign out · Anish Rao</button>
+      </div>
+    </aside>
+
+    <div class="main-col">
+      <header class="cmd-bar">
+        <button class="cmd-search" id="open-palette">
+          <span>Jump to app, deployment, or action…</span>
+          <kbd>⌘K</kbd>
+        </button>
+        <div class="bar-actions">
+          <div class="env-pills" id="env-pills">
+            <button data-env="dev">dev</button>
+            <button data-env="staging">staging</button>
+            <button data-env="prod" class="active">prod</button>
+          </div>
+          <button class="btn" data-nav="app-new">+ New App</button>
+          <button class="btn btn-amber" data-nav="deployment-detail">⚡ Deploy</button>
+        </div>
+      </header>
+
+      <main id="workspace" class="workspace"></main>
+    </div>
+  </div>
+
+  <!-- Cmd+K Palette Modal -->
+  <div id="palette-backdrop" class="palette-backdrop hidden">
+    <div class="palette">
+      <input id="palette-input" class="palette-input" placeholder="Type a view, app, or action (e.g. 'aws', 'flask', 'logs')…">
+      <div id="palette-list" class="palette-list"></div>
+    </div>
+  </div>
+
+  <div id="toasts" class="toasts"></div>
+  <script src="app.js"></script>
+</body>
+</html>
