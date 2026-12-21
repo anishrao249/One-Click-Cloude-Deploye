@@ -42,6 +42,7 @@
       form.append("file", file);
       xhr.open("POST", zone.dataset.uploadUrl);
       xhr.setRequestHeader("X-CSRFToken", DE.csrf());
+      xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
       xhr.setRequestHeader("Accept", "application/json");
       xhr.upload.addEventListener("progress", (e) => {
         if (e.lengthComputable) {

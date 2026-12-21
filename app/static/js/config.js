@@ -49,7 +49,7 @@
   // ---- AWS metadata (regions, instance types, subnets)
   async function loadMeta() {
     const connId = $("cfg-connection").value;
-    if (!connId) return;
+    if (!connId || !D.connections[connId]) return;
     status.textContent = "Loading options from AWS…";
     const url = D.meta_url.replace("__ID__", connId) + "?region=" + encodeURIComponent($("cfg-region").value);
     const res = await DE.api(url, { method: "GET" });

@@ -4,8 +4,15 @@
 
   const csrf = () => document.querySelector('meta[name="csrf-token"]').content;
 
+  const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
   async function api(url, { method = "POST", body } = {}) {
-    const opts = { method, credentials: "same-origin", headers: { "X-CSRFToken": csrf(), Accept: "application/json" } };
+    const upper = method.toUpperCase();
+    const headers = { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" };
+    if (!SAFE_METHODS.has(upper)) {
+      headers["X-CSRFToken"] = csrf();
+    }
+    const opts = { method: upper, credentials: "same-origin", headers };
     if (body !== undefined) {
       opts.headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(body);
@@ -18,6 +25,9 @@
     }
     let data = {};
     try { data = await resp.json(); } catch (e) { /* non-JSON response */ }
+    if (resp.status === 401) {
+      window.location.href = "/login?next=" + encodeURIComponent(window.location.pathname);
+    }
     return { ok: resp.ok, status: resp.status, data };
   }
 
