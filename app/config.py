@@ -54,6 +54,11 @@ class Config:
     RATELIMIT_STORAGE_URI = "memory://"
     RATELIMIT_ENABLED = True
 
+    # Defaults pre-filled on the "Connect AWS account" form (the values are still saved per connection).
+    DEFAULT_PEM_PATH = os.environ.get("DEPLOYEASE_PEM_PATH", "")
+    DEFAULT_KEY_PAIR_NAME = os.environ.get("DEPLOYEASE_KEY_PAIR_NAME", "")
+    DEFAULT_AWS_REGION = os.environ.get("DEPLOYEASE_AWS_REGION", "ap-south-1")
+
     # Allows the very first registered account to become administrator.
     FIRST_USER_IS_ADMIN = _bool("DEPLOYEASE_FIRST_USER_IS_ADMIN", True)
 

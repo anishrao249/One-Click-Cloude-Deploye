@@ -1,7 +1,7 @@
 """AWS connection management: IAM credentials (encrypted), region, key pair, PEM path, verification."""
 import time
 
-from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from ..extensions import db, limiter
@@ -66,6 +66,11 @@ def _save(form: AwsConnectionForm, conn: AwsConnection | None):
 @login_required
 def new():
     form = AwsConnectionForm()
+    if request.method == "GET":
+        cfg = current_app.config
+        form.pem_path.data = cfg.get("DEFAULT_PEM_PATH") or form.pem_path.data
+        form.key_pair_name.data = cfg.get("DEFAULT_KEY_PAIR_NAME") or form.key_pair_name.data
+        form.default_region.data = cfg.get("DEFAULT_AWS_REGION") or form.default_region.data
     if form.validate_on_submit():
         conn = _save(form, None)
         if conn:
