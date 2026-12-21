@@ -8,6 +8,7 @@ before the next step, and the EC2 launch uses a ClientToken, so a retried job ne
 """
 from __future__ import annotations
 
+import ipaddress
 import shlex
 import time
 import traceback
@@ -120,12 +121,14 @@ def track(application, env, conn, resource_id: str, resource_type: str, region: 
 # --------------------------------------------------------------------------- runner
 class DeploymentRunner:
     def __init__(self, deployment_id: int, *, remote_factory=RemoteHost, http_get=requests.get, sleep=time.sleep,
-                 egress_ip=aws.platform_egress_ip):
+                 egress_ips=aws.platform_egress_ips):
         self.deployment_id = deployment_id
         self.remote_factory = remote_factory
         self.http_get = http_get
         self.sleep = sleep
-        self.egress_ip = egress_ip
+        self.egress_ips = egress_ips
+        self.ssh_cidrs: list[str] = []
+        self._ssh_retries = 0
         self.remote: RemoteHost | None = None
         self.activated = False
         self.created_env = False
@@ -142,6 +145,36 @@ class DeploymentRunner:
 
     def _ec2(self):
         return aws.client(self.sess, "ec2")
+
+    def _detect_ssh_cidrs(self) -> list[str]:
+        """This server's public IPs (/32 each) plus any ranges configured in DEPLOYEASE_SSH_ALLOWED_CIDRS."""
+        ips = self.egress_ips()
+        ips = [ips] if isinstance(ips, str) else list(ips)
+        extra = set()
+        for cidr in current_app.config.get("SSH_EXTRA_CIDRS", []):
+            try:
+                net = ipaddress.ip_network(cidr, strict=False)
+            except ValueError:
+                raise StageError(f"DEPLOYEASE_SSH_ALLOWED_CIDRS contains an invalid CIDR: {cidr!r}") from None
+            if net.version != 4 or net.prefixlen < 16:
+                raise StageError(f"DEPLOYEASE_SSH_ALLOWED_CIDRS entry {cidr!r} must be IPv4 and /16 or narrower.")
+            extra.add(str(net))
+        return sorted({f"{ip}/32" for ip in ips} | extra)
+
+    def _on_ssh_retry(self, message: str) -> None:
+        """While SSH is not reachable, look for newly used public IPs (multi-IP ISPs) and allow them too."""
+        self.log(message, LogLevel.INFO)
+        self._ssh_retries += 1
+        if self._ssh_retries % 2:
+            return
+        try:
+            new = sorted(set(self._detect_ssh_cidrs()) - set(self.ssh_cidrs))
+            if new:
+                aws.sync_ssh_rule(self._ec2(), self.env.security_group_id, self.ssh_cidrs + new, keep_existing=True)
+                self.ssh_cidrs += new
+                self.log(f"This network also uses {', '.join(new)}; allowed it for SSH.", LogLevel.WARNING)
+        except aws.AwsError as exc:
+            self.log(f"Could not update the SSH rule: {exc}", LogLevel.WARNING)
 
     def run(self) -> None:
         dep = self.dep = db.session.get(Deployment, self.deployment_id)
@@ -175,8 +208,8 @@ class DeploymentRunner:
             self.sess = aws.session(creds, spec.aws.region)
             ident = aws.caller_identity(self.sess)
             self.log(f"AWS account {ident['Account']} as {ident['Arn']} in {spec.aws.region}")
-            ssh_cidr = f"{self.egress_ip()}/32"
-            self.log(f"SSH will be allowed only from this platform's IP {ssh_cidr}")
+            self.ssh_cidrs = self._detect_ssh_cidrs()
+            self.log(f"SSH will be allowed only from this platform: {', '.join(self.ssh_cidrs)}")
 
             env = app.current_environment()
             if env and env.instance_id and (env.region != spec.aws.region or env.instance_type != spec.aws.instance_type
@@ -189,7 +222,7 @@ class DeploymentRunner:
             # ---------------------------------------------------------------- Provisioning
             if env is None or not env.instance_id:
                 self._stage(DeployStatus.PROVISIONING)
-                env = self._provision(env, ssh_cidr)
+                env = self._provision(env, self.ssh_cidrs)
             else:
                 env = self._ensure_running(env)
             self.env = env
@@ -197,8 +230,8 @@ class DeploymentRunner:
             dep.region, dep.instance_type = env.region, env.instance_type
             dep.template_version = self.meta["version"]
             db.session.commit()
-            if aws.sync_ssh_rule(self._ec2(), env.security_group_id, ssh_cidr):
-                self.log(f"Updated the SSH rule on {env.security_group_id} to {ssh_cidr}")
+            if aws.sync_ssh_rule(self._ec2(), env.security_group_id, self.ssh_cidrs):
+                self.log(f"Updated the SSH rule on {env.security_group_id} to {', '.join(self.ssh_cidrs)}")
 
             # ---------------------------------------------------------------- Installing
             self._stage(DeployStatus.INSTALLING)
@@ -206,8 +239,7 @@ class DeploymentRunner:
             work_dir = f"/home/{ssh_user}/.deployease"
             self.remote = self.remote_factory(env.public_ip, ssh_user, conn.pem_path, env.ssh_host_key)
             self.log(f"Connecting over SSH to {ssh_user}@{env.public_ip}…")
-            self.remote.connect(current_app.config["SSH_CONNECT_TIMEOUT_SECONDS"],
-                                on_retry=lambda m: self.log(m, LogLevel.INFO))
+            self.remote.connect(current_app.config["SSH_CONNECT_TIMEOUT_SECONDS"], on_retry=self._on_ssh_retry)
             if not env.ssh_host_key and self.remote.host_key:
                 env.ssh_host_key = self.remote.host_key
                 db.session.commit()
@@ -279,7 +311,7 @@ class DeploymentRunner:
                 self.remote.close()
 
     # -- stages
-    def _provision(self, env, ssh_cidr):
+    def _provision(self, env, ssh_cidrs: list[str]):
         spec, app, conn, dep = self.spec, self.app, self.conn, self.dep
         ec2 = self._ec2()
         subnet_id = spec.aws.network.subnet_id
@@ -297,7 +329,7 @@ class DeploymentRunner:
         rules = []
         for rule in spec.aws.security_group.ingress:
             if rule.cidr == AUTO_PLATFORM_IP:
-                rules.append({"port": rule.port, "cidr": ssh_cidr, "description": aws.SSH_RULE_DESCRIPTION})
+                rules += [{"port": rule.port, "cidr": c, "description": aws.SSH_RULE_DESCRIPTION} for c in ssh_cidrs]
             else:
                 rules.append({"port": rule.port, "cidr": rule.cidr, "description": rule.description})
         sg_name = f"deployease-{app.slug}-{spec.environment}"

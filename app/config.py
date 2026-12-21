@@ -54,6 +54,10 @@ class Config:
     RATELIMIT_STORAGE_URI = "memory://"
     RATELIMIT_ENABLED = True
 
+    # Extra CIDRs always allowed to SSH, in addition to the auto-detected public IPs of this server.
+    # Use when your ISP rotates through an IP range, e.g. "103.171.121.0/24,36.255.84.0/24".
+    SSH_EXTRA_CIDRS = [c.strip() for c in os.environ.get("DEPLOYEASE_SSH_ALLOWED_CIDRS", "").split(",") if c.strip()]
+
     # Defaults pre-filled on the "Connect AWS account" form (the values are still saved per connection).
     DEFAULT_PEM_PATH = os.environ.get("DEPLOYEASE_PEM_PATH", "")
     DEFAULT_KEY_PAIR_NAME = os.environ.get("DEPLOYEASE_KEY_PAIR_NAME", "")

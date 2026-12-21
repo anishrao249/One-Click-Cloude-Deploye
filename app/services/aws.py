@@ -86,14 +86,33 @@ def dry_run(fn, **kwargs) -> tuple[bool, str]:
         return False, str(explain(exc))
 
 
-def platform_egress_ip() -> str:
-    """Public IP the platform uses to reach EC2 — the only source allowed to SSH (architecture §11.4)."""
-    try:
-        ip = requests.get("https://checkip.amazonaws.com", timeout=8).text.strip()
-        return str(ipaddress.ip_address(ip))
-    except (requests.RequestException, ValueError) as exc:
+EGRESS_IP_SERVICES = ("https://checkip.amazonaws.com", "https://api.ipify.org", "https://icanhazip.com",
+                      "https://ifconfig.me/ip")
+
+
+def platform_egress_ips(rounds: int = 2) -> list[str]:
+    """All public IPv4 addresses this server reaches the internet from (architecture §11.4).
+
+    Many ISPs (and office networks) spread connections over several public IPs, so a single lookup is not
+    enough: SSH may leave from a different address than the one detected. We ask several services, twice.
+    """
+    found: set[str] = set()
+    for _ in range(rounds):
+        for url in EGRESS_IP_SERVICES:
+            try:
+                ip = ipaddress.ip_address(requests.get(url, timeout=5).text.strip())
+                if ip.version == 4:
+                    found.add(str(ip))
+            except (requests.RequestException, ValueError):
+                continue
+    if not found:
         raise AwsError("Could not detect this server's public IP address (needed for the SSH rule).",
-                       "EGRESS_IP") from exc
+                       "EGRESS_IP")
+    return sorted(found)
+
+
+def platform_egress_ip() -> str:
+    return platform_egress_ips(rounds=1)[0]
 
 
 # --------------------------------------------------------------------------- discovery
@@ -248,7 +267,9 @@ def verify_connection(creds: Credentials, region: str, key_pair_name: str, pem_p
         add("Default VPC", False, "No default VPC in this region; choose a subnet in the deployment config.", "warn")
 
     try:
-        add("Platform public IP", True, f"SSH will be allowed only from {platform_egress_ip()}/32.")
+        ips = platform_egress_ips()
+        note = " (your network uses several public IPs; all of them will be allowed)" if len(ips) > 1 else ""
+        add("Platform public IP", True, f"SSH will be allowed only from {', '.join(ips)}{note}.")
     except AwsError as exc:
         add("Platform public IP", False, str(exc), "warn")
 
@@ -296,25 +317,31 @@ def _authorize(ec2, sg_id: str, rules: list[dict]) -> None:
 SSH_RULE_DESCRIPTION = "DeployEase platform SSH"
 
 
-def sync_ssh_rule(ec2, sg_id: str, cidr: str) -> bool:
-    """Make sure port 22 is open to the platform's *current* IP only. Returns True if a change was made."""
+def sync_ssh_rule(ec2, sg_id: str, cidrs: str | list[str], keep_existing: bool = False) -> bool:
+    """Open port 22 to exactly the platform's current CIDRs (rules DeployEase manages; others are untouched).
+
+    keep_existing=True only adds (used while retrying SSH, when a newly seen IP must not remove a working one).
+    Returns True if a change was made.
+    """
+    wanted = {cidrs} if isinstance(cidrs, str) else set(cidrs)
     try:
         sg = ec2.describe_security_groups(GroupIds=[sg_id])["SecurityGroups"][0]
-        stale, present = [], False
+        present, stale = set(), []
         for perm in sg.get("IpPermissions", []):
             if perm.get("FromPort") != 22:
                 continue
             for rng in perm.get("IpRanges", []):
-                if rng.get("CidrIp") == cidr:
-                    present = True
-                elif rng.get("Description") == SSH_RULE_DESCRIPTION:
+                if rng.get("CidrIp") in wanted:
+                    present.add(rng["CidrIp"])
+                elif rng.get("Description") == SSH_RULE_DESCRIPTION and not keep_existing:
                     stale.append(rng["CidrIp"])
         for old in stale:
             ec2.revoke_security_group_ingress(GroupId=sg_id, IpPermissions=[{
                 "IpProtocol": "tcp", "FromPort": 22, "ToPort": 22, "IpRanges": [{"CidrIp": old}]}])
-        if not present:
-            _authorize(ec2, sg_id, [{"port": 22, "cidr": cidr, "description": SSH_RULE_DESCRIPTION}])
-        return bool(stale) or not present
+        missing = sorted(wanted - present)
+        if missing:
+            _authorize(ec2, sg_id, [{"port": 22, "cidr": c, "description": SSH_RULE_DESCRIPTION} for c in missing])
+        return bool(stale or missing)
     except (ClientError, BotoCoreError) as exc:
         raise explain(exc) from exc
 

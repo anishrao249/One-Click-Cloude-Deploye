@@ -596,9 +596,12 @@ per permission (SRS Module 6, "basic IAM permission checks").
 ### 11.4 Network
 
 * SSH (22) is opened **only to the platform server's public egress IP /32**, because the platform is the one that
-  SSHes in. The developer's own IP can be added optionally. The IP is detected via `https://checkip.amazonaws.com`
-  at deploy time. If it changed (home or office ISPs rotate IPs), the worker revokes the old rule and authorizes the
-  new one before connecting.
+  SSHes in. The developer's own IP can be added optionally. The IPs are detected at deploy time by asking several
+  services (`checkip.amazonaws.com`, `api.ipify.org`, `icanhazip.com`, `ifconfig.me`) twice, because many ISPs
+  spread connections over **several** public IPs, and one lookup can return a different IP from the one SSH uses.
+  Every detected IP is allowed as a /32. Stale DeployEase rules are revoked before connecting. While SSH is
+  unreachable, the worker re-detects and adds any newly seen IP. For ISPs that rotate through a whole range,
+  `DEPLOYEASE_SSH_ALLOWED_CIDRS` in `.env` adds fixed ranges (IPv4, /16 or narrower).
 * 80/443 are open to the world because the app is public. HTTPS/Let's Encrypt is a future enhancement (SRS §9).
 * IMDSv2 is required on every instance, and EBS volumes are encrypted.
 

@@ -49,6 +49,26 @@ def test_ssh_rule_follows_platform_ip(ec2):
     assert aws.sync_ssh_rule(ec2, sg_id, "203.0.113.9/32") is False
 
 
+def test_ssh_rule_allows_every_ip_of_a_multi_ip_network(ec2):
+    vpc = aws.default_vpc_id(ec2)
+    sg_id, _ = aws.ensure_security_group(
+        ec2, "deployease-multi-dev", vpc,
+        [{"port": 22, "cidr": "36.255.84.94/32", "description": aws.SSH_RULE_DESCRIPTION}], {"Project": "DeployEase"})
+
+    def ssh_cidrs():
+        perms = ec2.describe_security_groups(GroupIds=[sg_id])["SecurityGroups"][0]["IpPermissions"]
+        return sorted(r["CidrIp"] for p in perms if p["FromPort"] == 22 for r in p["IpRanges"])
+
+    assert aws.sync_ssh_rule(ec2, sg_id, ["36.255.84.94/32", "103.171.121.38/32"])
+    assert ssh_cidrs() == ["103.171.121.38/32", "36.255.84.94/32"]
+    # keep_existing only adds
+    aws.sync_ssh_rule(ec2, sg_id, ["198.51.100.1/32"], keep_existing=True)
+    assert len(ssh_cidrs()) == 3
+    # a normal sync removes IPs the platform no longer uses
+    aws.sync_ssh_rule(ec2, sg_id, ["198.51.100.1/32"])
+    assert ssh_cidrs() == ["198.51.100.1/32"]
+
+
 def test_launch_tagged_instance_and_terminate(ec2):
     ami = ec2.describe_images(Owners=["amazon"])["Images"][0]["ImageId"]
     sess = boto3.session.Session(region_name="us-east-1")

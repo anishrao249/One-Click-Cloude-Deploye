@@ -67,7 +67,7 @@ class OK:
 
 def run(dep_id):
     DeploymentRunner(dep_id, remote_factory=FakeRemote, http_get=lambda *a, **k: OK(), sleep=lambda s: None,
-                     egress_ip=lambda: "198.51.100.7").run()
+                     egress_ips=lambda: ["198.51.100.7"]).run()
 
 
 @pytest.fixture
@@ -202,7 +202,7 @@ def test_unhealthy_app_collects_server_diagnostics(ready_app):
     client, app_id, _ = ready_app
     dep_id = start_deploy(client, app_id)
     DeploymentRunner(dep_id, remote_factory=FakeRemote, http_get=lambda *a, **k: Bad(), sleep=lambda s: None,
-                     egress_ip=lambda: "198.51.100.7").run()
+                     egress_ips=lambda: ["198.51.100.7"]).run()
     dep = db.session.get(Deployment, dep_id)
     assert dep.deployment_status == DeployStatus.FAILED
     assert "did not become healthy" in dep.error_message
