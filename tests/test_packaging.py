@@ -93,6 +93,36 @@ def test_missing_entry_point_fails_validation(tmp_path):
     assert any(c["status"] == "fail" and "Entry point" in c["name"] for c in a.report["checks"])
 
 
+FACTORY_APP = ("from flask import Flask\n\ndef create_app():\n    app = Flask(__name__)\n    return app\n\n"
+               "if __name__ == '__main__':\n    create_app().run()\n")
+
+
+def test_app_factory_with_wrong_entry_point_fails_with_hint(tmp_path):
+    a = analyze(tmp_path, make_zip({"app.py": FACTORY_APP, "requirements.txt": "flask"}), entry="app:app")
+    check = next(c for c in a.report["checks"] if c["name"] == "Entry point object")
+    assert check["status"] == "fail" and "app:create_app()" in check["message"]
+
+
+def test_app_factory_entry_point_passes(tmp_path):
+    a = analyze(tmp_path, make_zip({"app.py": FACTORY_APP, "requirements.txt": "flask"}), entry="app:create_app()")
+    assert a.validation_status == "Passed"
+
+
+def test_entry_point_checked_inside_stored_artifact(tmp_path):
+    a = analyze(tmp_path, make_zip({"app.py": FACTORY_APP, "requirements.txt": "flask"}), entry="app:create_app()")
+    artifact = tmp_path / "release.tar.gz"
+    packaging.build_artifact(a, artifact)
+    assert packaging.check_flask_entry_in_artifact(str(artifact), "app:create_app()")["status"] == "pass"
+    assert packaging.check_flask_entry_in_artifact(str(artifact), "app:app")["status"] == "fail"
+    assert packaging.check_flask_entry_in_artifact(str(artifact), "wsgi:app")["status"] == "fail"
+
+
+def test_imported_app_object_counts(tmp_path):
+    files = {"wsgi.py": "from myapp import app\n", "myapp.py": "from flask import Flask\napp = Flask(__name__)\n",
+             "requirements.txt": "flask"}
+    assert analyze(tmp_path, make_zip(files), entry="wsgi:app").validation_status == "Passed"
+
+
 def test_php_without_index_fails_and_type_mismatch_warns(tmp_path):
     assert analyze(tmp_path, make_zip({"about.php": "<?php"}), "php", None, name="a").validation_status == "Failed"
     warn = analyze(tmp_path, make_zip(FLASK_FILES), "php", None, name="b")

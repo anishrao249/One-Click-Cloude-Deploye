@@ -363,6 +363,12 @@ def save_config(app_id):
         checks.append({"name": "Existing environment", "status": "fail",
                        "message": f"The running environment uses {env.instance_type} in {env.region}. "
                                   f"Destroy it first to change region or instance type."})
+    pkg = app.latest_package()
+    if app.deployment_type == "flask" and pkg and pkg.artifact_path and Path(pkg.artifact_path).exists():
+        entry = spec.application.entry_point or "app:app"
+        result = packaging.check_flask_entry_in_artifact(pkg.artifact_path, entry)
+        result["name"] = f"Gunicorn entry point {entry} (package #{pkg.id})"
+        checks.append(result)
     checks += check_spec(spec, conn, credentials(conn))
     status = summarize(checks)
     last = app.latest_config()

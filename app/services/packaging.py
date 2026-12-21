@@ -228,6 +228,72 @@ def flask_module_file(entry_point: str) -> tuple[str, str]:
     return f"{base}.py", f"{base}/__init__.py"
 
 
+def _module_names(source: str) -> tuple[set[str], set[str]]:
+    """Top-level variable/import names and function names of a Python module (static, never executed)."""
+    import ast
+    tree = ast.parse(source)
+    names, functions = set(), set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            functions.add(node.name)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    names.add(target.id)
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign)) and isinstance(node.target, ast.Name):
+            names.add(node.target.id)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            names.update((a.asname or a.name).split(".")[0] for a in node.names)
+    return names, functions
+
+
+def check_flask_entry(module_file: Path, entry_point: str) -> dict:
+    return check_flask_entry_source(module_file.name, module_file.read_text(encoding="utf-8", errors="replace"),
+                                    entry_point)
+
+
+def check_flask_entry_in_artifact(artifact_path: str, entry_point: str) -> dict:
+    """Same check against an already-uploaded package (used when the entry point changes in the config)."""
+    if not _FLASK_ENTRY.match(entry_point or ""):
+        return _check("Entry point object", "fail", f"Invalid entry point {entry_point!r}; expected 'module:app'.")
+    with tarfile.open(artifact_path, "r:gz") as tar:
+        names = set(tar.getnames())
+        found = next((c for c in flask_module_file(entry_point) if c in names), None)
+        if not found:
+            return _check("Entry point object", "fail",
+                          f"Module for '{entry_point}' not found in the uploaded package.")
+        source = tar.extractfile(found).read().decode("utf-8", errors="replace")
+    return check_flask_entry_source(Path(found).name, source, entry_point)
+
+
+def check_flask_entry_source(filename: str, source: str, entry_point: str) -> dict:
+    """Does `module:attr` (or `module:factory()`) exist? Catches the classic app-factory mismatch."""
+    attr = entry_point.split(":", 1)[1]
+    is_call = attr.endswith("()")
+    attr = attr.removesuffix("()")
+    try:
+        names, functions = _module_names(source)
+    except SyntaxError as exc:
+        return _check("Entry point object", "fail", f"{filename} has a syntax error on line {exc.lineno}.")
+    if is_call:
+        ok = attr in functions or attr in names
+        return _check("Entry point object", "pass" if ok else "fail",
+                      f"Factory {attr}() found." if ok else f"No function {attr}() in {filename}.")
+    if attr in names:
+        return _check("Entry point object", "pass", f"'{attr}' is defined in {filename}.")
+    if attr in functions:
+        return _check("Entry point object", "fail",
+                      f"'{attr}' is a function in {filename}. Use '{entry_point}()' as the entry point.")
+    factory = next((f for f in ("create_app", "make_app", "get_app") if f in functions), None)
+    module = entry_point.split(":", 1)[0]
+    if factory:
+        return _check("Entry point object", "fail",
+                      f"{filename} has no top-level '{attr}' (it uses the application factory "
+                      f"{factory}()). Set the entry point to '{module}:{factory}()'.")
+    return _check("Entry point object", "warn",
+                  f"Could not find a top-level '{attr}' in {filename}; Gunicorn may fail to load it.")
+
+
 def validate(paths: set[str], staging: Path, app_type: str, entry_point: str | None) -> list[dict]:
     checks: list[dict] = []
     detected = detect_type(paths)
@@ -266,9 +332,11 @@ def validate(paths: set[str], staging: Path, app_type: str, entry_point: str | N
             checks.append(_check("Entry point", "fail", f"Invalid entry point {ep!r}; expected 'module:variable'."))
         else:
             candidates = flask_module_file(ep)
-            ok = any(c in paths for c in candidates)
-            checks.append(_check(f"Entry point {ep}", "pass" if ok else "fail",
-                                 "Found." if ok else f"Neither {candidates[0]} nor {candidates[1]} exists."))
+            found = next((c for c in candidates if c in paths), None)
+            checks.append(_check(f"Entry point {ep}", "pass" if found else "fail",
+                                 "Found." if found else f"Neither {candidates[0]} nor {candidates[1]} exists."))
+            if found:
+                checks.append(check_flask_entry(staging / found, ep))
         if "requirements.txt" in paths:
             reqs = (staging / "requirements.txt").read_text(encoding="utf-8", errors="replace").lower()
             if "flask" not in reqs:
