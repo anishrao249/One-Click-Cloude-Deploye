@@ -14,9 +14,10 @@ class Config:
     SECRET_KEY = os.environ.get("SECRET_KEY")
 
     # MySQL in normal use: mysql+pymysql://user:pass@localhost:3306/deployease
-    # Falls back to a local SQLite file so the app can start before MySQL is configured.
+    # Falls back to a local SQLite file in database/ so the app runs cleanly before MySQL is configured.
+    DATABASE_DIR = BASE_DIR / "database"
     SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL") or (
-        f"sqlite:///{(BASE_DIR / 'storage' / 'deployease-dev.sqlite').as_posix()}"
+        f"sqlite:///{(DATABASE_DIR / 'deployease.sqlite').as_posix()}"
     )
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
     SQLALCHEMY_TRACK_MODIFICATIONS = False

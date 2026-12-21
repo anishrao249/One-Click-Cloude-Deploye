@@ -1,11 +1,20 @@
 """DeployEase — Smart AWS Application Deployment and Management Platform."""
+from pathlib import Path
+
 import click
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user
+from flask_wtf.csrf import CSRFError
 from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from .config import Config
-from .extensions import csrf, db, limiter, login_manager, migrate
+from .extensions import csrf, db, limiter, login_manager
+
+
+def _ensure_sqlite_parent(uri: str) -> None:
+    if uri.startswith("sqlite:///"):
+        db_path = Path(uri.removeprefix("sqlite:///"))
+        db_path.parent.mkdir(parents=True, exist_ok=True)
 
 
 def create_app(config_object=None) -> Flask:
@@ -17,9 +26,10 @@ def create_app(config_object=None) -> Flask:
     storage = app.config["STORAGE_DIR"]
     for sub in ("incoming", "staging", "packages"):
         (storage / sub).mkdir(parents=True, exist_ok=True)
+    app.config["DATABASE_DIR"].mkdir(parents=True, exist_ok=True)
+    _ensure_sqlite_parent(app.config["SQLALCHEMY_DATABASE_URI"])
 
     db.init_app(app)
-    migrate.init_app(app, db, render_as_batch=True)
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"
     login_manager.login_message_category = "warning"
@@ -29,6 +39,12 @@ def create_app(config_object=None) -> Flask:
     from .blueprints import admin, applications, auth, aws_connections, deployments, main
     for bp in (auth.bp, main.bp, aws_connections.bp, applications.bp, deployments.bp, admin.bp):
         app.register_blueprint(bp)
+
+    if not app.config.get("TESTING"):
+        with app.app_context():
+            db.create_all()
+            from .services.templates import sync_to_db
+            sync_to_db()
 
     _register_security_headers(app)
     _register_error_handlers(app)
@@ -41,6 +57,13 @@ def create_app(config_object=None) -> Flask:
 def _load_user(user_id: str):
     from .models import User
     return db.session.get(User, int(user_id))
+
+
+@login_manager.unauthorized_handler
+def _unauthorized():
+    if _wants_json():
+        return jsonify({"error": {"code": "UNAUTHORIZED", "message": "Authentication required."}}), 401
+    return redirect(url_for("auth.login", next=request.full_path if request.query_string else request.path))
 
 
 def _wants_json() -> bool:
@@ -60,6 +83,13 @@ def _register_security_headers(app: Flask) -> None:
 
 
 def _register_error_handlers(app: Flask) -> None:
+    @app.errorhandler(CSRFError)
+    def handle_csrf(err):
+        message = err.description or "The CSRF token is missing or invalid."
+        if _wants_json():
+            return jsonify({"error": {"code": "CSRF_ERROR", "message": message}}), 400
+        return render_template("error.html", code=400, message=message), 400
+
     messages = {400: "Bad request", 403: "Access denied", 404: "Not found", 405: "Method not allowed",
                 413: f"File too large (limit {app.config['MAX_UPLOAD_MB']} MB)", 429: "Too many requests",
                 500: "Internal server error"}
@@ -94,6 +124,14 @@ def _register_context(app: Flask) -> None:
 
 
 def _register_cli(app: Flask) -> None:
+    @app.cli.command("init-db")
+    def init_db():
+        """Create all database tables in database/deployease.sqlite (or DATABASE_URL) and sync templates."""
+        from .services.templates import sync_to_db
+        db.create_all()
+        count = sync_to_db()
+        click.echo(f"Database ready ({app.config['SQLALCHEMY_DATABASE_URI']}). Synced {count} templates.")
+
     @app.cli.command("sync-templates")
     def sync_templates():
         """Load deploy_templates/*/template.json into the deployment_templates table."""

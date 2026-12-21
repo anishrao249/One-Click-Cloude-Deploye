@@ -33,7 +33,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe scripts\init_env.py          # creates .env with random SECRET_KEY + encryption key
 # optional: put your MySQL URL in .env  (DATABASE_URL=mysql+pymysql://user:pass@localhost:3306/deployease?charset=utf8mb4)
-.\.venv\Scripts\python.exe -m flask --app run db upgrade
+.\.venv\Scripts\python.exe -m flask --app run init-db
 .\.venv\Scripts\python.exe -m flask --app run sync-templates
 ```
 

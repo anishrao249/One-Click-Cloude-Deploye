@@ -1,7 +1,7 @@
 """Web entry point.
 
     python run.py                      # production-style server (waitress), http://127.0.0.1:5000
-    flask --app run db upgrade         # apply database migrations
+    flask --app run init-db            # create/verify tables in database/deployease.sqlite
     flask --app run sync-templates     # load deploy_templates/ into the database
 """
 import os
