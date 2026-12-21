@@ -1,8 +1,15 @@
 {% extends "base.html" %}
 {% from "macros.html" import field %}
 {% block title %}New application{% endblock %}
+{% block breadcrumb %}Applications / New{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3">Register an application</h1>
+<div class="de-page-head">
+  <div>
+    <h1 class="de-page-title">Register an Application</h1>
+    <p class="de-page-sub">Choose your runtime stack and health check endpoint before uploading a ZIP.</p>
+  </div>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('applications.index') }}">← Back to Applications</a>
+</div>
 <div class="row g-4">
   <div class="col-lg-7">
     <div class="card"><div class="card-body">
@@ -14,22 +21,24 @@
         <div data-show-for="flask nodejs">{{ field(form.application_port) }}</div>
         <div data-show-for="flask">{{ field(form.entry_point) }}</div>
         {{ field(form.health_check_path, help='Path DeployEase requests to confirm the app is up, e.g. / or /health') }}
-        <button class="btn btn-primary">Register application</button>
-        <a class="btn btn-link" href="{{ url_for('applications.index') }}">Cancel</a>
+        <div class="d-flex gap-2 mt-2">
+          <button type="submit" class="btn btn-primary">Register application →</button>
+          <a class="btn btn-outline-secondary" href="{{ url_for('applications.index') }}">Cancel</a>
+        </div>
       </form>
     </div></div>
   </div>
   <div class="col-lg-5">
-    <div class="card"><div class="card-body small">
-      <h2 class="h6">What the ZIP should contain</h2>
-      <ul class="mb-0">
-        <li><strong>PHP</strong>: <code>index.php</code> in the project root.</li>
-        <li><strong>Laravel</strong>: <code>artisan</code>, <code>composer.json</code>, <code>public/index.php</code> (no <code>vendor/</code> needed).</li>
-        <li><strong>Flask</strong>: <code>requirements.txt</code> and your entry module (e.g. <code>app.py</code> with <code>app = Flask(...)</code>).</li>
-        <li><strong>Node.js</strong>: <code>package.json</code> with a <code>start</code> script; listen on <code>process.env.PORT</code> (no <code>node_modules/</code> needed).</li>
-        <li><strong>WordPress</strong>: the full site folder (<code>wp-admin</code>, <code>wp-includes</code>, <code>wp-content</code>).</li>
+    <div class="card">
+      <div class="card-header">ZIP Archive Requirements</div>
+      <ul class="list-group list-group-flush small">
+        <li class="list-group-item d-flex justify-content-between gap-2"><strong>PHP</strong><span class="mono text-body-secondary">index.php in root</span></li>
+        <li class="list-group-item d-flex justify-content-between gap-2"><strong>Laravel</strong><span class="mono text-body-secondary">artisan, composer.json, public/index.php</span></li>
+        <li class="list-group-item d-flex justify-content-between gap-2"><strong>Flask</strong><span class="mono text-body-secondary">requirements.txt + entry module</span></li>
+        <li class="list-group-item d-flex justify-content-between gap-2"><strong>Node.js</strong><span class="mono text-body-secondary">package.json (start script, process.env.PORT)</span></li>
+        <li class="list-group-item d-flex justify-content-between gap-2"><strong>WordPress</strong><span class="mono text-body-secondary">wp-admin, wp-includes, wp-content</span></li>
       </ul>
-    </div></div>
+    </div>
   </div>
 </div>
 {% endblock %}

@@ -1,8 +1,15 @@
 {% extends "base.html" %}
 {% from "macros.html" import field %}
 {% block title %}{{ 'Edit' if conn else 'Connect' }} AWS account{% endblock %}
+{% block breadcrumb %}AWS Connections / {{ 'Edit' if conn else 'Connect' }}{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3">{{ 'Edit AWS connection' if conn else 'Connect your AWS account' }}</h1>
+<div class="de-page-head">
+  <div>
+    <h1 class="de-page-title">{{ 'Edit AWS Connection' if conn else 'Connect Your AWS Account' }}</h1>
+    <p class="de-page-sub">Use a dedicated least-privilege IAM user tagged <code>Project=DeployEase</code>.</p>
+  </div>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('aws_connections.index') }}">← Back to Connections</a>
+</div>
 <div class="row g-4">
   <div class="col-lg-7">
     <div class="card"><div class="card-body">
@@ -18,23 +25,23 @@
           <div class="col-md-6">{{ field(form.key_pair_name, help='Exactly as shown in EC2 → Key Pairs, in this region') }}</div>
         </div>
         {{ field(form.pem_path, placeholder='C:\\Users\\you\\.ssh\\deployease-key.pem', help='DeployEase reads this file to SSH into your instances. It is never uploaded or stored in the database.') }}
-        <button class="btn btn-primary">Save</button>
-        <a class="btn btn-link" href="{{ url_for('aws_connections.index') }}">Cancel</a>
+        <div class="d-flex gap-2 mt-2">
+          <button type="submit" class="btn btn-primary">Save</button>
+          <a class="btn btn-outline-secondary" href="{{ url_for('aws_connections.index') }}">Cancel</a>
+        </div>
       </form>
     </div></div>
   </div>
   <div class="col-lg-5">
-    <div class="card border-warning"><div class="card-body small">
-      <h2 class="h6"><i class="bi bi-shield-lock"></i> How your credentials are handled</h2>
-      <ul class="mb-2">
-        <li>Keys are encrypted (Fernet/AES) before they are stored; the secret can never be viewed again.</li>
-        <li>They are decrypted only in memory when DeployEase calls AWS.</li>
-        <li>They are redacted from every deployment log.</li>
+    <div class="card border-warning">
+      <div class="card-header"><i class="bi bi-shield-lock me-1"></i> How your credentials are handled</div>
+      <ul class="list-group list-group-flush small">
+        <li class="list-group-item">Encrypted with Fernet AES before storage; the secret can never be viewed again.</li>
+        <li class="list-group-item">Decrypted only in memory when DeployEase calls AWS.</li>
+        <li class="list-group-item">Automatically redacted from every deployment log.</li>
+        <li class="list-group-item">Attach the least-privilege policy in <code>docs/architecture.md §11.3</code> rather than using root keys.</li>
       </ul>
-      <h2 class="h6">Use a dedicated IAM user</h2>
-      <p class="mb-0">Do not use root keys. Attach the least-privilege policy in <code>docs/architecture.md §11.3</code>;
-      it only allows changes to resources tagged <code>Project=DeployEase</code>.</p>
-    </div></div>
+    </div>
   </div>
 </div>
 {% endblock %}

@@ -1,17 +1,21 @@
 {% extends "base.html" %}
 {% from "macros.html" import status_badge %}
 {% block title %}Deployment #{{ dep.id }}{% endblock %}
+{% block breadcrumb %}Deployments / #{{ dep.id }}{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-start mb-3 gap-2">
+<div class="de-page-head">
   <div>
-    <h1 class="h3 mb-1">Deployment #{{ dep.id }} <span id="dep-status">{{ status_badge(dep.deployment_status) }}</span></h1>
-    <div class="small text-body-secondary">
+    <h1 class="de-page-title">Deployment #{{ dep.id }} <span id="dep-status">{{ status_badge(dep.deployment_status) }}</span></h1>
+    <p class="de-page-sub">
       <a href="{{ url_for('applications.detail', app_id=dep.application_id) }}">{{ dep.application.app_name }}</a>
       · {{ dep.trigger }} · package #{{ dep.package_id }} ({{ dep.package.original_filename }})
       · config v{{ dep.config.version }} · by {{ dep.deployer.name }} · {{ dep.deployed_at.strftime('%Y-%m-%d %H:%M') }} UTC
-    </div>
+    </p>
   </div>
-  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('deployments.download_logs', dep_id=dep.id) }}"><i class="bi bi-download"></i> Download log</a>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('applications.detail', app_id=dep.application_id) }}">← App Workspace</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('deployments.download_logs', dep_id=dep.id) }}"><i class="bi bi-download"></i> Download log</a>
+  </div>
 </div>
 
 <ol class="stage-tracker mb-3" id="stage-tracker" data-status="{{ dep.deployment_status }}">
@@ -20,21 +24,21 @@
 
 <div id="dep-error" class="alert alert-danger {{ '' if dep.error_message else 'd-none' }}">{{ dep.error_message or '' }}</div>
 <div id="dep-url" class="alert alert-success {{ '' if dep.app_url and dep.deployment_status == 'Running' else 'd-none' }}">
-  <i class="bi bi-globe2"></i> Application URL: <a class="alert-link" id="dep-url-link" href="{{ dep.app_url or '#' }}" target="_blank" rel="noopener">{{ dep.app_url or '' }}</a>
+  <i class="bi bi-globe2"></i> Application URL: <a class="alert-link mono" id="dep-url-link" href="{{ dep.app_url or '#' }}" target="_blank" rel="noopener">{{ dep.app_url or '' }}</a>
 </div>
 
-<div class="row g-3 mb-3 small">
-  <div class="col-6 col-md-3"><div class="text-body-secondary">Instance</div><code id="dep-instance">{{ dep.instance_id or '—' }}</code></div>
-  <div class="col-6 col-md-3"><div class="text-body-secondary">Public IP</div><span id="dep-ip">{{ dep.public_ip or '—' }}</span></div>
-  <div class="col-6 col-md-3"><div class="text-body-secondary">Type / region</div>{{ dep.instance_type or '—' }} · {{ dep.region or '—' }}</div>
-  <div class="col-6 col-md-3"><div class="text-body-secondary">Duration</div><span id="dep-duration">{{ (dep.deployment_duration ~ 's') if dep.deployment_duration is not none else '…' }}</span></div>
+<div class="de-meta-strip">
+  <div class="de-meta-box"><div class="de-meta-label">Instance</div><div class="de-meta-value" id="dep-instance">{{ dep.instance_id or '—' }}</div></div>
+  <div class="de-meta-box"><div class="de-meta-label">Public IP</div><div class="de-meta-value" id="dep-ip">{{ dep.public_ip or '—' }}</div></div>
+  <div class="de-meta-box"><div class="de-meta-label">Type / Region</div><div class="de-meta-value">{{ dep.instance_type or '—' }} · {{ dep.region or '—' }}</div></div>
+  <div class="de-meta-box"><div class="de-meta-label">Duration</div><div class="de-meta-value" id="dep-duration">{{ (dep.deployment_duration ~ 's') if dep.deployment_duration is not none else '…' }}</div></div>
 </div>
 
 <div class="card">
-  <div class="card-header d-flex justify-content-between align-items-center">
-    <span>Deployment log <span class="spinner-border spinner-border-sm d-none" id="log-spinner"></span></span>
+  <div class="card-header d-flex justify-content-between align-items-center de-log-header">
+    <span class="d-flex align-items-center gap-2">Live Deployment Log <span class="spinner-border spinner-border-sm d-none" id="log-spinner"></span></span>
     <div class="form-check form-switch small mb-0">
-      <input class="form-check-input" type="checkbox" id="log-follow" checked><label class="form-check-label" for="log-follow">Follow</label>
+      <input class="form-check-input" type="checkbox" id="log-follow" checked><label class="form-check-label" for="log-follow">Follow stream</label>
     </div>
   </div>
   <div class="log-view" id="log-view" data-logs-url="{{ url_for('deployments.logs', dep_id=dep.id) }}"></div>

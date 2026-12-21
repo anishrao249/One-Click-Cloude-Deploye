@@ -1,8 +1,13 @@
 {% extends "base.html" %}
+{% from "macros.html" import status_badge %}
 {% block title %}Activity{% endblock %}
+{% block breadcrumb %}Activity Log{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-  <h1 class="h3 mb-0">Activity log</h1>
+<div class="de-page-head">
+  <div>
+    <h1 class="de-page-title">Activity Log</h1>
+    <p class="de-page-sub">Security, sign-in, upload, and deployment audit trail.</p>
+  </div>
   <form class="d-flex gap-2" method="get">
     <select class="form-select form-select-sm" name="type" data-autosubmit>
       <option value="">All activity types</option>
@@ -10,22 +15,24 @@
     </select>
   </form>
 </div>
-<div class="table-responsive">
-<table class="table table-sm table-striped align-middle">
-  <thead><tr><th>Time (UTC)</th>{% if current_user.is_admin %}<th>User</th>{% endif %}<th>Type</th><th>Activity</th><th>Status</th></tr></thead>
-  <tbody>
-  {% for a in items %}
-    <tr>
-      <td class="text-nowrap small">{{ a.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
-      {% if current_user.is_admin %}<td class="small">{{ a.user.email if a.user else '—' }}</td>{% endif %}
-      <td><code>{{ a.activity_type }}</code></td>
-      <td>{{ a.activity }}</td>
-      <td>{% if a.activity_status == 'success' %}<span class="text-success">success</span>{% else %}<span class="text-danger">{{ a.activity_status }}</span>{% endif %}</td>
-    </tr>
-  {% else %}
-    <tr><td colspan="5" class="text-body-secondary">No activity.</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead><tr><th>Time (UTC)</th>{% if current_user.is_admin %}<th>User</th>{% endif %}<th>Type</th><th>Activity</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for a in items %}
+        <tr>
+          <td class="mono text-body-secondary text-nowrap">{{ a.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+          {% if current_user.is_admin %}<td class="text-body-secondary">{{ a.user.email if a.user else '—' }}</td>{% endif %}
+          <td class="mono">{{ a.activity_type }}</td>
+          <td>{{ a.activity }}</td>
+          <td>{{ status_badge(a.activity_status) }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="text-body-secondary p-4">No activity.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 {% endblock %}

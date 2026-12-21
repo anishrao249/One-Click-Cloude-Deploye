@@ -7,7 +7,10 @@
   const follow = document.getElementById("log-follow");
   const spinner = document.getElementById("log-spinner");
   const PIPELINE = Array.from(tracker.querySelectorAll("li")).map((li) => li.dataset.stage);
-  const BADGE = { Running: "success", "Rolled Back": "warning", Failed: "danger", "Rolling Back": "warning" };
+  const BADGE_MAP = {
+    Running: "emerald", Failed: "crimson", "Rolled Back": "amber", "Rolling Back": "amber",
+    Pending: "amber", Validating: "sky", Provisioning: "sky", Installing: "sky", Deploying: "amber", "Health Checking": "amber",
+  };
   let lastId = 0;
   let reachedIndex = 0;
 
@@ -23,7 +26,9 @@
   }
 
   function renderStatus(s) {
-    const badge = DE.el("span", { class: "badge text-bg-" + (BADGE[s.status] || "primary") }, s.status);
+    const tone = BADGE_MAP[s.status] || "muted";
+    const dot = DE.el("span", { class: "de-dot de-dot-" + tone });
+    const badge = DE.el("span", { class: "de-badge" + (tone === "muted" ? "" : " de-badge-" + tone) }, dot, " " + s.status);
     document.getElementById("dep-status").replaceChildren(badge);
     renderTracker(s.status);
     const err = document.getElementById("dep-error");

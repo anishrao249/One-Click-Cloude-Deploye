@@ -1,37 +1,44 @@
 {% extends "base.html" %}
 {% from "macros.html" import status_badge, check_list, csrf %}
 {% block title %}{{ conn.name }}{% endblock %}
+{% block breadcrumb %}AWS Connections / {{ conn.name }}{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-  <h1 class="h3 mb-0">{{ conn.name }} {{ status_badge(conn.status) }}</h1>
-  <div class="d-flex gap-2">
+<div class="de-page-head">
+  <div>
+    <h1 class="de-page-title">{{ conn.name }} {{ status_badge(conn.status) }}</h1>
+    <p class="de-page-sub">Account {{ conn.account_id or '—' }} · Last verified {{ conn.last_verified_at.strftime('%Y-%m-%d %H:%M') ~ ' UTC' if conn.last_verified_at else 'never' }}</p>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('aws_connections.index') }}">← All Connections</a>
     <form method="post" action="{{ url_for('aws_connections.verify', conn_id=conn.id) }}" data-busy="Verifying…">{{ csrf() }}
-      <button class="btn btn-primary"><i class="bi bi-shield-check"></i> Verify connection</button>
+      <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-shield-check"></i> Verify connection</button>
     </form>
-    <a class="btn btn-outline-secondary" href="{{ url_for('aws_connections.edit', conn_id=conn.id) }}">Edit</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('aws_connections.edit', conn_id=conn.id) }}">Edit</a>
     <form method="post" action="{{ url_for('aws_connections.delete', conn_id=conn.id) }}" data-confirm="Delete this AWS connection?">{{ csrf() }}
-      <button class="btn btn-outline-danger">Delete</button>
+      <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
     </form>
   </div>
 </div>
 <div class="row g-4">
   <div class="col-lg-5">
-    <div class="card"><div class="card-body">
-      <dl class="row mb-0">
-        <dt class="col-5">Access key</dt><dd class="col-7"><code>AKIA••••{{ conn.access_key_last4 }}</code></dd>
-        <dt class="col-5">Secret key</dt><dd class="col-7">•••••••• (encrypted)</dd>
-        <dt class="col-5">Region</dt><dd class="col-7">{{ conn.default_region }}</dd>
-        <dt class="col-5">Key pair</dt><dd class="col-7">{{ conn.key_pair_name }}</dd>
-        <dt class="col-5">PEM path</dt><dd class="col-7 text-break"><code>{{ conn.pem_path }}</code></dd>
-        <dt class="col-5">AWS account</dt><dd class="col-7">{{ conn.account_id or '—' }}</dd>
-        <dt class="col-5">IAM identity</dt><dd class="col-7 text-break small">{{ conn.iam_arn or '—' }}</dd>
-        <dt class="col-5">Last verified</dt><dd class="col-7">{{ conn.last_verified_at.strftime('%Y-%m-%d %H:%M') ~ ' UTC' if conn.last_verified_at else 'never' }}</dd>
-      </dl>
-    </div></div>
+    <div class="card">
+      <div class="card-header">Connection Details</div>
+      <div class="card-body">
+        <dl class="row small mb-0">
+          <dt class="col-5 text-body-secondary">Access key</dt><dd class="col-7 mono">AKIA••••{{ conn.access_key_last4 }}</dd>
+          <dt class="col-5 text-body-secondary">Secret key</dt><dd class="col-7 text-body-secondary">•••••••• (encrypted)</dd>
+          <dt class="col-5 text-body-secondary">Region</dt><dd class="col-7 mono">{{ conn.default_region }}</dd>
+          <dt class="col-5 text-body-secondary">Key pair</dt><dd class="col-7 mono">{{ conn.key_pair_name }}</dd>
+          <dt class="col-5 text-body-secondary">PEM path</dt><dd class="col-7 mono text-break">{{ conn.pem_path }}</dd>
+          <dt class="col-5 text-body-secondary">AWS account</dt><dd class="col-7 mono">{{ conn.account_id or '—' }}</dd>
+          <dt class="col-5 text-body-secondary">IAM identity</dt><dd class="col-7 mono text-break">{{ conn.iam_arn or '—' }}</dd>
+        </dl>
+      </div>
+    </div>
   </div>
   <div class="col-lg-7">
     <div class="card">
-      <div class="card-header">Verification checklist</div>
+      <div class="card-header">Pre-flight Verification Checklist</div>
       {% if conn.verify_report %}
         {{ check_list(conn.verify_report.checks) }}
       {% else %}

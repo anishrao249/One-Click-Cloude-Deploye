@@ -2,8 +2,15 @@
 {% block title %}{{ code }}{% endblock %}
 {% block content %}
 <div class="text-center py-5">
-  <h1 class="display-4">{{ code }}</h1>
-  <p class="lead">{{ message }}</p>
+  <h1 class="display-4 fw-semibold">{{ code }}</h1>
+  <p class="text-body-secondary mb-4">{{ message }}</p>
   <a class="btn btn-primary" href="{{ url_for('main.dashboard') }}">Back to dashboard</a>
+</div>
+{% endblock %}
+{% block auth_content %}
+<div class="de-auth-card text-center">
+  <h1 class="display-5 fw-semibold mb-2">{{ code }}</h1>
+  <p class="text-body-secondary mb-4">{{ message }}</p>
+  <a class="btn btn-primary" href="{{ url_for('auth.login') }}">Go to sign in</a>
 </div>
 {% endblock %}

@@ -1,21 +1,30 @@
 {% extends "base.html" %}
 {% from "macros.html" import csrf, status_badge %}
 {% block title %}Deployment templates{% endblock %}
+{% block breadcrumb %}Admin / Templates{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3">Deployment templates</h1>
+<div class="de-page-head">
+  <div>
+    <h1 class="de-page-title">Admin · Deployment Templates</h1>
+    <p class="de-page-sub">Runtime stacks synced from <code>deploy_templates/</code>.</p>
+  </div>
+</div>
 <div class="row g-3">
   {% for t in templates %}
   <div class="col-md-6 col-xl-4">
     <div class="card h-100">
-      <div class="card-body">
-        <div class="d-flex justify-content-between"><h2 class="h6">{{ t.template_name }}</h2>{{ status_badge(t.status) }}</div>
-        <p class="small text-body-secondary">{{ t.description }}</p>
-        <div class="small">Version <strong>{{ t.version }}</strong> · <code>{{ t.script_path }}</code>
-          {% if t.default_port %}· default port {{ t.default_port }}{% endif %}</div>
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>{{ t.template_name }}</span>
+        {{ status_badge(t.status) }}
       </div>
-      <div class="card-footer bg-transparent">
+      <div class="card-body">
+        <p class="small text-body-secondary mb-3">{{ t.description }}</p>
+        <div class="mono text-body-secondary">v{{ t.version }} · {{ t.script_path }}
+          {% if t.default_port %}· port {{ t.default_port }}{% endif %}</div>
+      </div>
+      <div class="card-footer">
         <form method="post" action="{{ url_for('admin.toggle_template', template_id=t.id) }}">{{ csrf() }}
-          <button class="btn btn-sm btn-outline-secondary">{{ 'Disable' if t.status == 'enabled' else 'Enable' }}</button></form>
+          <button type="submit" class="btn btn-sm btn-outline-secondary">{{ 'Disable' if t.status == 'enabled' else 'Enable' }}</button></form>
       </div>
     </div>
   </div>

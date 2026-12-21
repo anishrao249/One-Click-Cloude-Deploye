@@ -16,24 +16,27 @@
 
 {% macro status_badge(status) %}
   {% set map = {
-    'Running': 'success', 'Rolled Back': 'warning', 'Failed': 'danger', 'Pending': 'secondary',
-    'Validating': 'info', 'Provisioning': 'info', 'Installing': 'info', 'Deploying': 'primary',
-    'Health Checking': 'primary', 'Rolling Back': 'warning', 'Registered': 'secondary',
-    'Not Deployed': 'secondary', 'Stopped': 'dark', 'Passed': 'success', 'Warning': 'warning',
-    'verified': 'success', 'failed': 'danger', 'unverified': 'secondary', 'running': 'success',
-    'stopped': 'dark', 'provisioning': 'info', 'destroying': 'warning', 'accepted': 'success',
-    'deployed': 'success', 'rejected': 'danger', 'archived': 'secondary', 'enabled': 'success',
-    'disabled': 'secondary'} %}
-  <span class="badge text-bg-{{ map.get(status, 'secondary') }}">{{ status }}</span>
+    'Running': 'emerald', 'Passed': 'emerald', 'verified': 'emerald', 'running': 'emerald',
+    'accepted': 'emerald', 'deployed': 'emerald', 'enabled': 'emerald', 'success': 'emerald',
+    'Rolled Back': 'amber', 'Rolling Back': 'amber', 'Deploying': 'amber', 'Health Checking': 'amber',
+    'Pending': 'amber', 'Warning': 'amber', 'provisioning': 'amber', 'destroying': 'amber',
+    'Validating': 'sky', 'Provisioning': 'sky', 'Installing': 'sky',
+    'Failed': 'crimson', 'failed': 'crimson', 'rejected': 'crimson', 'unverified': 'crimson', 'disabled': 'crimson',
+    'Registered': 'muted', 'Not Deployed': 'muted', 'Stopped': 'muted', 'stopped': 'muted', 'archived': 'muted'
+  } %}
+  {% set tone = map.get(status, 'muted') %}
+  <span class="de-badge{{ ' de-badge-' ~ tone if tone != 'muted' else '' }}">
+    <span class="de-dot de-dot-{{ tone }}"></span>{{ status }}
+  </span>
 {% endmacro %}
 
 {% macro check_list(checks) %}
   <ul class="list-group list-group-flush check-list">
   {% for c in checks %}
     <li class="list-group-item d-flex gap-2 align-items-start">
-      {% if c.status == 'pass' %}<i class="bi bi-check-circle-fill text-success"></i>
-      {% elif c.status == 'warn' %}<i class="bi bi-exclamation-triangle-fill text-warning"></i>
-      {% else %}<i class="bi bi-x-circle-fill text-danger"></i>{% endif %}
+      {% if c.status == 'pass' %}<i class="bi bi-check-circle-fill text-success mt-1"></i>
+      {% elif c.status == 'warn' %}<i class="bi bi-exclamation-triangle-fill text-warning mt-1"></i>
+      {% else %}<i class="bi bi-x-circle-fill text-danger mt-1"></i>{% endif %}
       <div><strong>{{ c.name }}</strong><div class="small text-body-secondary">{{ c.message }}</div></div>
     </li>
   {% endfor %}

@@ -1,8 +1,15 @@
 {% extends "base.html" %}
 {% from "macros.html" import field %}
 {% block title %}Edit {{ app.app_name }}{% endblock %}
+{% block breadcrumb %}Applications / {{ app.app_name }} / Edit{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3">Edit {{ app.app_name }}</h1>
+<div class="de-page-head">
+  <div>
+    <h1 class="de-page-title">Edit {{ app.app_name }}</h1>
+    <p class="de-page-sub">Update application metadata, port, or Gunicorn entry point.</p>
+  </div>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('applications.detail', app_id=app.id) }}">← Back to Workspace</a>
+</div>
 <div class="card col-lg-7"><div class="card-body">
   <form method="post" novalidate>
     {{ form.hidden_tag() }}
@@ -12,8 +19,10 @@
     {% if app.template.needs_port %}{{ field(form.application_port) }}{% endif %}
     {% if app.deployment_type == 'flask' %}{{ field(form.entry_point) }}{% endif %}
     {{ field(form.health_check_path) }}
-    <button class="btn btn-primary">Save</button>
-    <a class="btn btn-link" href="{{ url_for('applications.detail', app_id=app.id) }}">Cancel</a>
+    <div class="d-flex gap-2 mt-2">
+      <button type="submit" class="btn btn-primary">Save changes</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('applications.detail', app_id=app.id) }}">Cancel</a>
+    </div>
   </form>
 </div></div>
 {% endblock %}

@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% block container %}container auth-container py-5{% endblock %}
-{% block content %}
+{% block auth_content %}
 <div class="text-center mb-4">
-  <h1 class="h3"><i class="bi bi-cloud-arrow-up text-primary"></i> DeployEase</h1>
-  <p class="text-body-secondary">One-click application deployment to your AWS account</p>
-</div>
-<div class="card shadow-sm">
-  <div class="card-body p-4">
-    {% block form %}{% endblock %}
+  <div class="de-auth-logo">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/><path d="M12 22V12"/><path d="M21 7l-9 5-9-5"/></svg>
   </div>
+  <h1 class="h4 fw-semibold mb-1">DeployEase</h1>
+  <p class="small text-body-secondary mb-0">One-click application deployment to your AWS account</p>
+</div>
+<div class="de-auth-card">
+  {% block form %}{% endblock %}
 </div>
 {% endblock %}
