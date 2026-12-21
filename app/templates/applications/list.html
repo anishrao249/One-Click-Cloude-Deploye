@@ -1,29 +1,64 @@
 {% extends "base.html" %}
-{% from "macros.html" import status_badge %}
+{% from "macros.html" import status_badge, csrf %}
 {% block title %}Applications{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h1 class="h3 mb-0">Applications</h1>
+<div class="de-page-head">
+  <div>
+    <h1 class="de-page-title">Applications</h1>
+    <p class="de-page-sub">Registered Flask, Laravel, Node.js, PHP, and WordPress workloads.</p>
+  </div>
   <a class="btn btn-primary" href="{{ url_for('applications.new') }}"><i class="bi bi-plus-lg"></i> New application</a>
 </div>
-<div class="table-responsive">
-<table class="table table-hover align-middle">
-  <thead><tr><th>Name</th><th>Type</th><th>Status</th><th>URL</th><th>Created</th></tr></thead>
-  <tbody>
-  {% for a in apps %}
-    {% set env = a.current_environment() %}
-    <tr>
-      <td><a class="fw-semibold" href="{{ url_for('applications.detail', app_id=a.id) }}">{{ a.app_name }}</a>
-        {% if current_user.is_admin and a.created_by != current_user.id %}<div class="small text-body-secondary">{{ a.owner.email }}</div>{% endif %}</td>
-      <td>{{ labels[a.deployment_type] }}</td>
-      <td>{{ status_badge(a.status) }}</td>
-      <td>{% if env and env.public_ip and a.status == 'Running' %}<a href="http://{{ env.public_ip }}/" target="_blank" rel="noopener">http://{{ env.public_ip }}/</a>{% else %}<span class="text-body-secondary">—</span>{% endif %}</td>
-      <td class="small text-body-secondary">{{ a.created_at.strftime('%Y-%m-%d') }}</td>
-    </tr>
-  {% else %}
-    <tr><td colspan="5" class="text-body-secondary">No applications yet. <a href="{{ url_for('applications.new') }}">Register your first application.</a></td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead><tr><th>Name</th><th>Stack</th><th>Status</th><th>Live URL</th><th>Created</th><th class="text-end">Actions</th></tr></thead>
+      <tbody>
+      {% for a in apps %}
+        {% set env = a.current_environment() %}
+        {% set can_delete = (not env) or (env.name != 'prod') or current_user.is_admin %}
+        <tr>
+          <td>
+            <a class="fw-semibold" href="{{ url_for('applications.detail', app_id=a.id) }}">{{ a.app_name }}</a>
+            {% if current_user.is_admin and a.created_by != current_user.id %}<div class="small text-body-secondary">{{ a.owner.email }}</div>{% endif %}
+          </td>
+          <td class="text-body-secondary">{{ labels[a.deployment_type] }}</td>
+          <td>
+            {% if env and env.status == 'destroying' %}
+              {{ status_badge('destroying') }}
+            {% else %}
+              {{ status_badge(a.status) }}
+            {% endif %}
+          </td>
+          <td class="mono">{% if env and env.public_ip and a.status == 'Running' %}<a href="http://{{ env.public_ip }}/" target="_blank" rel="noopener">http://{{ env.public_ip }}/</a>{% else %}<span class="text-body-secondary">—</span>{% endif %}</td>
+          <td class="mono text-body-secondary">{{ a.created_at.strftime('%Y-%m-%d') }}</td>
+          <td class="text-end">
+            <div class="d-inline-flex align-items-center gap-2">
+              <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('applications.detail', app_id=a.id) }}">Open Workspace →</a>
+              {% if env and env.status == 'destroying' %}
+                <button type="button" class="btn btn-warning btn-sm" disabled>
+                  <span class="spinner-border spinner-border-sm"></span> Deleting…
+                </button>
+              {% elif a.active_deployment_id %}
+                <button type="button" class="btn btn-outline-danger btn-sm" disabled title="Wait for the running deployment to finish">
+                  <i class="bi bi-trash"></i> Delete
+                </button>
+              {% elif can_delete %}
+                <form method="post" action="{{ url_for('applications.delete', app_id=a.id) }}" class="d-inline"
+                      data-confirm="Delete '{{ a.app_name }}' from deployment history{% if env and env.instance_id %} AND terminate its EC2 instance ({{ env.instance_id }}){% endif %}? This cannot be undone.">
+                  {{ csrf() }}
+                  <input type="hidden" name="confirm_name" value="{{ a.app_name }}">
+                  <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i> Delete</button>
+                </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="text-body-secondary p-4">No applications yet. <a href="{{ url_for('applications.new') }}">Register your first application.</a></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 {% endblock %}

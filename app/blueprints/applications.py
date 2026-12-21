@@ -113,27 +113,48 @@ def edit(app_id):
 @login_required
 def delete(app_id):
     app = _owned_app(app_id)
-    if app.current_environment() or app.active_deployment_id:
-        flash("Destroy the application's environment before deleting it.", "danger")
-        return redirect(url_for("applications.detail", app_id=app.id))
+    if app.active_deployment_id:
+        flash("Wait for the running deployment to finish before deleting this application.", "danger")
+        return redirect(request.referrer or url_for("applications.index"))
     if request.form.get("confirm_name") != app.app_name:
         flash("Type the application name to confirm deletion.", "danger")
         return redirect(url_for("applications.detail", app_id=app.id))
-    storage = current_app.config["STORAGE_DIR"]
-    for pkg in app.packages.all():
-        shutil.rmtree(storage / "packages" / str(pkg.id), ignore_errors=True)
-    # Removing the rows releases the duplicate-detection slots of its packages.
-    from ..models import DeploymentLog, Environment, ResourceTracking
-    dep_ids = [d.id for d in app.deployments.all()]
-    if dep_ids:
-        DeploymentLog.query.filter(DeploymentLog.deployment_id.in_(dep_ids)).delete(synchronize_session=False)
-    for model in (Deployment, ResourceTracking, Environment, DeploymentConfig, EnvironmentVariable, SourcePackage):
-        model.query.filter_by(application_id=app.id).delete(synchronize_session=False)
-    name = app.app_name
-    db.session.delete(app)
-    db.session.commit()
-    activity.record(current_user.id, "application_deleted", f"Deleted application {name}")
-    flash(f"Application {name} deleted.", "info")
+
+    from ..models import Environment
+    from ..services import operations
+
+    active_envs = (Environment.query.filter_by(application_id=app.id)
+                   .filter(Environment.destroyed_at.is_(None)).order_by(Environment.id).all())
+    if any(e.name == "prod" for e in active_envs) and not current_user.is_admin:
+        flash("Only an administrator can delete a production application.", "danger")
+        return redirect(url_for("applications.index"))
+
+    # If the app has any live EC2 instance or security group, terminate AWS resources first in the worker,
+    # then purge all history rows and package files (prevents orphaned billable instances).
+    with_aws = [e for e in active_envs if e.instance_id or e.security_group_id]
+    if with_aws:
+        if all(e.status == "destroying" for e in with_aws):
+            flash(f"Deletion of {app.app_name} is already in progress.", "info")
+            return redirect(url_for("applications.index"))
+        for env in with_aws:
+            env.status = "destroying"
+        jobs.enqueue("destroy_and_delete", {
+            "environment_id": with_aws[0].id,
+            "application_id": app.id,
+            "user_id": current_user.id,
+        })
+        activity.record(current_user.id, "application_delete_requested",
+                        f"Requested EC2 termination and deletion of {app.app_name}", app.id, commit=False)
+        db.session.commit()
+        if jobs.live_workers():
+            flash(f"Deleting {app.app_name}: terminating EC2 instance(s) and removing deployment history.", "warning")
+        else:
+            flash(f"Deletion queued for {app.app_name}, but the background worker is not running. "
+                  f"Start `python worker.py` to terminate the EC2 instance and clear history.", "warning")
+        return redirect(url_for("applications.index"))
+
+    name = operations.purge_application(app.id, user_id=current_user.id)
+    flash(f"Application {name} and its deployment history were deleted.", "info")
     return redirect(url_for("applications.index"))
 
 
@@ -246,10 +267,16 @@ def precheck():
     sha = str(data.get("archive_sha256", "")).lower()
     if not re.fullmatch(r"[0-9a-f]{64}", sha):
         return api_error("BAD_REQUEST", "archive_sha256 must be a SHA-256 hex digest.", 400)
-    size = int(data.get("size") or 0)
+    try:
+        size = int(data.get("size") or 0)
+        app_id = int(data.get("application_id") or 0)
+    except (TypeError, ValueError):
+        return api_error("BAD_REQUEST", "size and application_id must be integers.", 400)
+    if size < 0 or app_id <= 0:
+        return api_error("BAD_REQUEST", "size must be non-negative and application_id must be positive.", 400)
     if size > current_app.config["MAX_UPLOAD_MB"] * 1024 * 1024:
         return api_error("TOO_LARGE", f"The file is larger than {current_app.config['MAX_UPLOAD_MB']} MB.", 413)
-    app = _owned_app(int(data.get("application_id") or 0))
+    app = _owned_app(app_id)
     existing = dedupe.find_by_archive_hash(sha, app.created_by)
     if existing:
         activity.record(current_user.id, "duplicate_blocked", "Blocked duplicate upload before transfer",
@@ -393,8 +420,12 @@ def save_config(app_id):
 def deploy(app_id):
     app = _owned_app(app_id)
     data = request.get_json(silent=True) or {}
-    if data.get("package_id"):
-        pkg = SourcePackage.query.filter_by(id=int(data["package_id"]), application_id=app.id).first()
+    if data.get("package_id") is not None:
+        try:
+            pkg_id = int(data["package_id"])
+        except (TypeError, ValueError):
+            return api_error("BAD_REQUEST", "package_id must be an integer.", 400)
+        pkg = SourcePackage.query.filter_by(id=pkg_id, application_id=app.id).first()
     else:
         pkg = app.latest_package()
     cfg = app.latest_config()

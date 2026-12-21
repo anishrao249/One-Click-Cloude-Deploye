@@ -256,3 +256,96 @@ def test_job_claim_is_exclusive(app):
     db.session.commit()
     assert jobs.claim("worker-a", 5) == [job.id]
     assert jobs.claim("worker-b", 5) == []
+
+
+def test_delete_deployed_app_terminates_ec2_and_clears_history(ready_app, aws_account):
+    from pathlib import Path
+    from app.models import (ActivityLog, DeploymentConfig, DeploymentLog, Job, SourcePackage)
+    from app.services.operations import execute_job
+
+    client, app_id, _ = ready_app
+    app_obj = db.session.get(Application, app_id)
+    app_name = app_obj.app_name
+    dep_id = start_deploy(client, app_id)
+    run(dep_id)
+
+    env = Environment.query.one()
+    instance_id, sg_id = env.instance_id, env.security_group_id
+    pkg = SourcePackage.query.one()
+    artifact_dir = Path(pkg.artifact_path).parent
+    assert artifact_dir.exists()
+    assert Deployment.query.count() == 1
+    assert DeploymentLog.query.count() > 0
+
+    # /applications shows the Delete button for the deployed app
+    list_html = client.get("/applications").get_data(as_text=True)
+    assert f"/applications/{app_id}/delete" in list_html
+    assert "Delete" in list_html
+
+    # Clicking Delete queues destroy_and_delete and marks the environment destroying
+    resp = client.post(f"/applications/{app_id}/delete", data={"confirm_name": app_name}, follow_redirects=False)
+    assert resp.status_code == 302 and resp.headers["Location"].endswith("/applications")
+    job = Job.query.filter_by(job_type="destroy_and_delete").one()
+    assert db.session.get(Environment, env.id).status == "destroying"
+    assert "Deleting…" in client.get("/applications").get_data(as_text=True)
+
+    # Worker runs the job: EC2 terminated, SG deleted, ALL history & files purged
+    execute_job(job)
+    state = aws_account["ec2"].describe_instances(InstanceIds=[instance_id])[
+        "Reservations"][0]["Instances"][0]["State"]["Name"]
+    assert state == "terminated"
+    sgs = aws_account["ec2"].describe_security_groups()["SecurityGroups"]
+    assert all(g["GroupId"] != sg_id for g in sgs)
+
+    assert db.session.get(Application, app_id) is None
+    assert Deployment.query.count() == 0
+    assert DeploymentLog.query.count() == 0
+    assert Environment.query.count() == 0
+    assert ResourceTracking.query.count() == 0
+    assert DeploymentConfig.query.count() == 0
+    assert SourcePackage.query.count() == 0
+    assert not artifact_dir.exists()
+    assert ActivityLog.query.filter_by(activity_type="application_deleted").count() == 1
+
+
+def test_delete_deployed_app_failure_keeps_db_records(ready_app, monkeypatch):
+    from app.models import Job
+    from app.services import operations
+
+    client, app_id, _ = ready_app
+    app_name = db.session.get(Application, app_id).app_name
+    run(start_deploy(client, app_id))
+    env_id = Environment.query.one().id
+
+    client.post(f"/applications/{app_id}/delete", data={"confirm_name": app_name})
+    job = Job.query.filter_by(job_type="destroy_and_delete").one()
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("AWS API unreachable")
+
+    monkeypatch.setattr(operations, "destroy_environment", boom)
+    with pytest.raises(RuntimeError, match="AWS API unreachable"):
+        operations.execute_job(job)
+
+    assert db.session.get(Application, app_id) is not None
+    assert db.session.get(Environment, env_id).status == "failed"
+    assert Deployment.query.count() == 1
+
+
+def test_delete_undeployed_app_purges_immediately(logged_in):
+    app_id = create_application(logged_in, "Scratch App")
+    resp = logged_in.post(f"/applications/{app_id}/delete", data={"confirm_name": "Scratch App"})
+    assert resp.status_code == 302 and resp.headers["Location"].endswith("/applications")
+    assert db.session.get(Application, app_id) is None
+
+
+def test_delete_blocked_while_deploying(ready_app):
+    from app.models import Job
+
+    client, app_id, _ = ready_app
+    app_name = db.session.get(Application, app_id).app_name
+    start_deploy(client, app_id)
+    client.post(f"/applications/{app_id}/delete", data={"confirm_name": app_name})
+    assert db.session.get(Application, app_id) is not None
+    assert Job.query.filter_by(job_type="destroy_and_delete").count() == 0
+

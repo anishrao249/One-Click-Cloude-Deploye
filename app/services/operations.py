@@ -1,9 +1,15 @@
-"""Background operations other than deploy: environment destruction (SRS Module 19), EC2 start/stop/reboot
-(SRS Module 14), and the job dispatcher used by the worker."""
+"""Background operations other than deploy: environment destruction (SRS Module 19), full app deletion
+(EC2 termination + history purge), EC2 start/stop/reboot (SRS Module 14), and the worker job dispatcher."""
 from __future__ import annotations
 
+import shutil
+from pathlib import Path
+
+from flask import current_app
+
 from ..extensions import db
-from ..models import (AppStatus, Deployment, DeployStatus, Environment, Job, LogLevel, ResourceTracking, utcnow)
+from ..models import (Application, AppStatus, Deployment, DeploymentConfig, DeploymentLog, DeployStatus,
+                      Environment, EnvironmentVariable, Job, LogLevel, ResourceTracking, SourcePackage, utcnow)
 from . import activity, aws
 from .crypto import decrypt
 
@@ -20,7 +26,7 @@ def _mark_deleted(env: Environment, resource_id: str) -> None:
         row.resource_status, row.deleted_at = "deleted", utcnow()
 
 
-def destroy_environment(env_id: int, log=None, user_id: int | None = None) -> None:
+def destroy_environment(env_id: int, log=None, user_id: int | None = None, *, notify: bool = True) -> None:
     """Terminate the instance and delete the security group only if DeployEase created it and nothing else uses it."""
     say = log or (lambda message, level=LogLevel.INFO, **_: None)
     env = db.session.get(Environment, env_id)
@@ -65,9 +71,77 @@ def destroy_environment(env_id: int, log=None, user_id: int | None = None) -> No
     db.session.commit()
     activity.record(user_id or app.created_by, "environment_destroyed",
                     f"Destroyed environment of {app.app_name} ({env.instance_id or 'no instance'})", app.id)
-    activity.notify(app.created_by, f"{app.app_name} environment destroyed",
-                    "The EC2 instance and DeployEase-created security group were removed.", "warning",
-                    f"/applications/{app.id}")
+    if notify:
+        activity.notify(app.created_by, f"{app.app_name} environment destroyed",
+                        "The EC2 instance and DeployEase-created security group were removed.", "warning",
+                        f"/applications/{app.id}")
+
+
+def purge_application(app_id: int, user_id: int | None = None, *, storage_dir: Path | None = None,
+                      notify: bool = False) -> str | None:
+    """Remove an application, all of its deployment history/logs/configs/packages, and its stored artifacts.
+
+    Call only after all live EC2 environments for the app have been destroyed.
+    """
+    app = db.session.get(Application, app_id)
+    if app is None:
+        return None
+    name = app.app_name
+    owner_id = app.created_by
+    storage = Path(storage_dir or current_app.config["STORAGE_DIR"])
+    pkg_ids = [p.id for p in SourcePackage.query.filter_by(application_id=app.id).all()]
+    dep_ids = [d.id for d in Deployment.query.filter_by(application_id=app.id).all()]
+
+    if dep_ids:
+        DeploymentLog.query.filter(DeploymentLog.deployment_id.in_(dep_ids)).delete(synchronize_session=False)
+    for model in (Deployment, ResourceTracking, Environment, DeploymentConfig, EnvironmentVariable, SourcePackage):
+        model.query.filter_by(application_id=app.id).delete(synchronize_session=False)
+    db.session.delete(app)
+    db.session.commit()
+
+    # Delete package artifacts from disk after DB commit so a DB failure never orphans DB rows from files.
+    for pkg_id in pkg_ids:
+        shutil.rmtree(storage / "packages" / str(pkg_id), ignore_errors=True)
+
+    activity.record(user_id or owner_id, "application_deleted",
+                    f"Deleted application {name} and its deployment history")
+    if notify:
+        activity.notify(owner_id, f"{name} deleted",
+                        "The EC2 instance was terminated and all deployment history was removed.", "info",
+                        "/applications")
+    return name
+
+
+def destroy_and_delete(env_id: int | None, app_id: int, user_id: int) -> None:
+    """Terminate every active EC2 environment for an app, then delete all DB history and artifacts."""
+    app = db.session.get(Application, app_id)
+    if app is None:
+        return
+    envs = (Environment.query.filter_by(application_id=app.id)
+            .filter(Environment.destroyed_at.is_(None)).order_by(Environment.id).all())
+    if env_id and all(e.id != env_id for e in envs):
+        extra = db.session.get(Environment, env_id)
+        if extra and extra.destroyed_at is None:
+            envs.insert(0, extra)
+
+    for env in envs:
+        try:
+            destroy_environment(env.id, user_id=user_id, notify=False)
+        except Exception as exc:
+            # Keep DB rows intact so the user never loses track of a live EC2 instance; allow retry.
+            db.session.rollback()
+            env = db.session.get(Environment, env.id)
+            if env and env.destroyed_at is None:
+                env.status = "failed"
+            activity.record(user_id, "application_delete_failed",
+                            f"Failed to terminate EC2 for {app.app_name}: {exc}", app.id, status="failed", commit=False)
+            activity.notify(app.created_by, f"Could not delete {app.app_name}",
+                            f"EC2 termination failed so history was kept: {exc}", "error",
+                            f"/applications/{app.id}", commit=False)
+            db.session.commit()
+            raise
+
+    purge_application(app_id, user_id=user_id, notify=True)
 
 
 def instance_action(env_id: int, action: str, user_id: int) -> None:
@@ -105,6 +179,8 @@ def execute_job(job: Job) -> None:
         run_deployment(payload["deployment_id"])
     elif job.job_type == "destroy":
         destroy_environment(payload["environment_id"], user_id=payload.get("user_id"))
+    elif job.job_type == "destroy_and_delete":
+        destroy_and_delete(payload.get("environment_id"), payload["application_id"], payload["user_id"])
     elif job.job_type == "instance_action":
         instance_action(payload["environment_id"], payload["action"], payload["user_id"])
     else:
@@ -112,12 +188,17 @@ def execute_job(job: Job) -> None:
 
 
 def fail_orphaned_deployment(job: Job, reason: str) -> None:
-    """A worker died mid-deployment: record it instead of leaving the deployment 'in progress' forever."""
-    if job.job_type != "deploy":
-        return
-    dep = db.session.get(Deployment, (job.payload or {}).get("deployment_id"))
-    if dep and dep.deployment_status in DeployStatus.ACTIVE:
-        dep.deployment_status, dep.error_message, dep.completed_at = DeployStatus.FAILED, reason, utcnow()
-        dep.application.active_deployment_id = None
-        dep.application.status = AppStatus.FAILED
-        db.session.commit()
+    """A worker died mid-deployment or deletion: reset state instead of leaving it stuck forever."""
+    payload = job.payload or {}
+    if job.job_type == "deploy":
+        dep = db.session.get(Deployment, payload.get("deployment_id"))
+        if dep and dep.deployment_status in DeployStatus.ACTIVE:
+            dep.deployment_status, dep.error_message, dep.completed_at = DeployStatus.FAILED, reason, utcnow()
+            dep.application.active_deployment_id = None
+            dep.application.status = AppStatus.FAILED
+            db.session.commit()
+    elif job.job_type in ("destroy", "destroy_and_delete"):
+        env = db.session.get(Environment, payload.get("environment_id"))
+        if env and env.destroyed_at is None and env.status == "destroying":
+            env.status = "failed"
+            db.session.commit()
