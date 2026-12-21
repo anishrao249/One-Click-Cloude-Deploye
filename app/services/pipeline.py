@@ -131,6 +131,7 @@ class DeploymentRunner:
         self.created_env = False
         self.spec: DeploymentSpec | None = None
         self.env: Environment | None = None
+        self.deploy_script: str | None = None
 
     # -- state helpers
     def _stage(self, status: str) -> None:
@@ -236,16 +237,11 @@ class DeploymentRunner:
             self._verify_checksum(artifact_remote, pkg.artifact_sha256)
             self.remote.put_text(env_file, env_remote, 0o600)
             self.remote.put_text(templates.build_script(slug, "deploy", version), deploy_remote, 0o700)
-            dep_env = {
-                "DE_ACTION": "deploy", "DE_APP": app.slug, "DE_RELEASE": str(dep.id),
-                "DE_ARTIFACT": artifact_remote, "DE_ENV_FILE": env_remote,
-                "DE_KEEP": str(spec.options.keep_releases),
-                "DE_LOCAL_MYSQL": "1" if spec.options.install_local_mysql else "0",
-            }
-            if spec.application.app_port:
-                dep_env["DE_PORT"] = str(spec.application.app_port)
-            if app.deployment_type == "flask":
-                dep_env["DE_ENTRY"] = spec.application.entry_point or "app:app"
+            dep_env = self._script_env("deploy", dep.id)
+            dep_env.update({"DE_ARTIFACT": artifact_remote, "DE_ENV_FILE": env_remote,
+                            "DE_KEEP": str(spec.options.keep_releases),
+                            "DE_LOCAL_MYSQL": "1" if spec.options.install_local_mysql else "0"})
+            self.deploy_script = deploy_remote
             self.activated = True
             self.remote.run_checked(self._sudo_env(dep_env, deploy_remote), on_line=self.log.remote_line,
                                     timeout=3600, what="Deployment script")
@@ -369,6 +365,24 @@ class DeploymentRunner:
             raise StageError("Uploaded package checksum mismatch; the transfer was corrupted.")
         self.log("Package uploaded and checksum verified.", LogLevel.SUCCESS)
 
+    def _script_env(self, action: str, release_id: int) -> dict[str, str]:
+        env = {"DE_ACTION": action, "DE_APP": self.app.slug, "DE_RELEASE": str(release_id)}
+        if self.spec.application.app_port:
+            env["DE_PORT"] = str(self.spec.application.app_port)
+        if self.app.deployment_type == "flask":
+            env["DE_ENTRY"] = self.spec.application.entry_point or "app:app"
+        return env
+
+    def _collect_diagnostics(self) -> None:
+        """After a failure on the server, pull the app's service log into the deployment log."""
+        try:
+            self.log("Collecting diagnostics from the server…", LogLevel.WARNING)
+            self.remote.run(self._sudo_env(self._script_env("diagnose", self.dep.id), self.deploy_script),
+                            on_line=self.log.remote_line, timeout=120)
+            self.log.flush()
+        except Exception as exc:  # noqa: BLE001 — diagnostics must never hide the original error
+            self.log(f"Could not collect diagnostics: {exc}", LogLevel.WARNING)
+
     @staticmethod
     def _sudo_env(variables: dict[str, str], script: str) -> str:
         assignments = " ".join(f"{k}={shlex.quote(v)}" for k, v in variables.items())
@@ -388,6 +402,9 @@ class DeploymentRunner:
         dep.deployment_status = DeployStatus.FAILED
         dep.error_message = self.log.redact(message)[:4000]
         db.session.commit()
+
+        if self.activated and self.remote and isinstance(exc, StageError):
+            self._collect_diagnostics()  # e.g. health check failed: show why the app is not answering
 
         rolled_back = False
         if self.activated and previous_good and self.spec and self.spec.options.auto_rollback and self.remote:
@@ -414,15 +431,8 @@ class DeploymentRunner:
             self.log.stage = DeployStatus.ROLLING_BACK
             db.session.commit()
             self.log(f"Rolling back to deployment #{previous_id}…", LogLevel.WARNING)
-            ssh_user = aws.OS_IMAGES[self.spec.aws.os]["ssh_user"]
-            script = f"/home/{ssh_user}/.deployease/deploy-{dep.id}.sh"
-            env_vars = {"DE_ACTION": "activate", "DE_APP": app.slug, "DE_RELEASE": str(previous_id)}
-            if self.spec.application.app_port:
-                env_vars["DE_PORT"] = str(self.spec.application.app_port)
-            if app.deployment_type == "flask":
-                env_vars["DE_ENTRY"] = self.spec.application.entry_point or "app:app"
-            self.remote.run_checked(self._sudo_env(env_vars, script), on_line=self.log.remote_line,
-                                    timeout=900, what="Rollback")
+            self.remote.run_checked(self._sudo_env(self._script_env("activate", previous_id), self.deploy_script),
+                                    on_line=self.log.remote_line, timeout=900, what="Rollback")
             http_health_check(f"http://{self.env.public_ip}{self.spec.application.health_check_path}",
                               current_app.config["HEALTH_CHECK_TIMEOUT_SECONDS"], self.log, self.http_get,
                               self.sleep)

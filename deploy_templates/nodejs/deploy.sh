@@ -38,10 +38,16 @@ restart_app() {
   as_app "set -a && . '$APP_DIR/shared/.env' && set +a && cd '$APP_DIR/current' && \
           (pm2 delete '$DE_APP' >/dev/null 2>&1 || true) && $cmd && pm2 save"
   systemctl reload nginx
-  if ! wait_for_port "$DE_PORT" 60; then
+  if ! wait_for_port "$DE_PORT" 60 || ! app_responds; then
     as_app "pm2 logs '$DE_APP' --lines 60 --nostream" || true
-    fail "The Node.js app did not start listening on port $DE_PORT (it must use process.env.PORT)"
+    fail "The Node.js app did not start answering on port $DE_PORT (it must listen on process.env.PORT)"
   fi
+}
+
+diagnose_app() {
+  log "PM2 status and log for $DE_APP:"
+  as_app "pm2 status" || true
+  as_app "pm2 logs '$DE_APP' --lines 40 --nostream" || true
 }
 
 run_deploy

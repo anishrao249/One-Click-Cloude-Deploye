@@ -195,6 +195,29 @@ def test_first_deploy_failure_is_recorded(ready_app):
     assert db.session.get(Application, app_id).active_deployment_id is None
 
 
+def test_unhealthy_app_collects_server_diagnostics(ready_app):
+    class Bad:
+        status_code = 502
+
+    client, app_id, _ = ready_app
+    dep_id = start_deploy(client, app_id)
+    DeploymentRunner(dep_id, remote_factory=FakeRemote, http_get=lambda *a, **k: Bad(), sleep=lambda s: None,
+                     egress_ip=lambda: "198.51.100.7").run()
+    dep = db.session.get(Deployment, dep_id)
+    assert dep.deployment_status == DeployStatus.FAILED
+    assert "did not become healthy" in dep.error_message
+    assert any("DE_ACTION=diagnose" in c for c in FakeRemote.instances[-1].commands)
+
+
+def test_config_save_checks_entry_point_against_package(ready_app):
+    client, app_id, spec = ready_app
+    spec["application"]["entry_point"] = "app:create_app()"
+    resp = client.post(f"/api/applications/{app_id}/config", json=spec)
+    assert resp.status_code == 422
+    check = next(c for c in resp.json["checks"] if c["name"].startswith("Gunicorn entry point"))
+    assert check["status"] == "fail" and "create_app" in check["message"]
+
+
 def test_deploy_blocked_for_duplicate_package(ready_app):
     """Checkpoint 3: a package that duplicates another project's package cannot be deployed."""
     client, app_id, _ = ready_app

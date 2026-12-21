@@ -39,10 +39,18 @@ EOF
 restart_app() {
   systemctl restart "$SERVICE"
   systemctl reload nginx
-  if ! wait_for_port "$DE_PORT" 60; then
-    journalctl -u "$SERVICE" -n 60 --no-pager || true
-    fail "Gunicorn did not start listening on port $DE_PORT (entry point: $DE_ENTRY)"
+  # Gunicorn opens the port before loading the app, so an open port alone is not proof the app works.
+  if ! wait_for_port "$DE_PORT" 60 || ! app_responds; then
+    journalctl -u "$SERVICE" -n 40 --no-pager -o cat || true
+    fail "Gunicorn could not load the application (entry point: $DE_ENTRY). See the service log above. \
+If your app is built by a factory function, use an entry point like app:create_app()"
   fi
+}
+
+diagnose_app() {
+  log "Service status and log for $SERVICE:"
+  systemctl status "$SERVICE" --no-pager -l | head -n 12 || true
+  journalctl -u "$SERVICE" -n 40 --no-pager -o cat || true
 }
 
 run_deploy

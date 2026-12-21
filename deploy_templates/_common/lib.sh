@@ -51,6 +51,25 @@ wait_for_port() {  # wait_for_port <port> <seconds>
   return 1
 }
 
+app_responds() {  # app_responds: the app must answer HTTP on 127.0.0.1:$DE_PORT (any status) within ~20s
+  local i code
+  for i in $(seq 1 10); do
+    sleep 2
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:$DE_PORT/" || true)"
+    if [ -n "$code" ] && [ "$code" != "000" ]; then
+      log "Application answered locally with HTTP $code"
+      return 0
+    fi
+  done
+  return 1
+}
+
+diagnose_app() {  # default diagnostics; templates override this with their own service logs
+  log "Recent web server errors:"
+  tail -n 30 /var/log/nginx/error.log 2>/dev/null || true
+  tail -n 30 "/var/log/apache2/deployease-$DE_APP-error.log" 2>/dev/null || true
+}
+
 # ----------------------------------------------------------------------------- release management
 prepare_release() {
   mkdir -p "$APP_DIR/releases" "$APP_DIR/shared"
@@ -209,6 +228,9 @@ run_deploy() {
       configure_services
       restart_app
       log "Release $DE_RELEASE is live again"
+      ;;
+    diagnose)
+      diagnose_app || true
       ;;
     *) fail "Unknown action ${DE_ACTION}" ;;
   esac
