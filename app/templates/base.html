@@ -85,7 +85,19 @@
     {% if not worker_online %}
     <div class="de-worker-banner">
       <i class="bi bi-exclamation-triangle"></i> The background worker is not running — deployments will wait in the queue.
-      Start it with <code>python worker.py</code>.
+      Start it with <code>.\.venv\Scripts\python.exe worker.py</code>.
+    </div>
+    {% elif worker_outdated %}
+    <div class="de-worker-banner">
+      <i class="bi bi-arrow-repeat"></i> The background worker is running an <strong>older version</strong> of the code,
+      so deployments will not use the latest fixes. Stop it (Ctrl+C) and start it again:
+      <code>.\.venv\Scripts\python.exe worker.py</code>
+    </div>
+    {% endif %}
+    {% if web_outdated %}
+    <div class="de-worker-banner">
+      <i class="bi bi-arrow-repeat"></i> The code changed since this web server started. Restart it:
+      <code>.\.venv\Scripts\python.exe run.py</code>
     </div>
     {% endif %}
 

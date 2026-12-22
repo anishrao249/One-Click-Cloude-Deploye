@@ -9,6 +9,7 @@ import logging
 import os
 import signal
 import socket
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -61,7 +62,10 @@ def main() -> None:
         log.info("Synced %s deployment templates", sync_to_db())
         jobs.heartbeat(WORKER_ID)
         recover_orphans()
-    log.info("Worker %s ready (concurrency %s)", WORKER_ID, concurrency)
+    log.info("Worker %s ready (concurrency %s, code version %s, python %s, db %s)", WORKER_ID, concurrency,
+             jobs.LOADED_CODE_VERSION, sys.executable, app.config["SQLALCHEMY_DATABASE_URI"])
+    if ".venv" not in sys.executable:
+        log.warning("Not running from the project's .venv. Use: .\\.venv\\Scripts\\python.exe worker.py")
 
     running = set()
     last_recovery = time.monotonic()

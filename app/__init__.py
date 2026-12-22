@@ -111,13 +111,15 @@ def _register_context(app: Flask) -> None:
     @app.context_processor
     def inject():
         from .models import Notification
-        from .services.jobs import live_workers
-        ctx = {"unread_notifications": 0, "worker_online": True}
+        from .services.jobs import LOADED_CODE_VERSION, disk_code_version, live_workers, stale_workers
+        ctx = {"unread_notifications": 0, "worker_online": True, "worker_outdated": False, "web_outdated": False}
         if current_user.is_authenticated:
             try:
                 ctx["unread_notifications"] = Notification.query.filter_by(user_id=current_user.id,
                                                                            is_read=False).count()
                 ctx["worker_online"] = bool(live_workers())
+                ctx["worker_outdated"] = bool(stale_workers())
+                ctx["web_outdated"] = LOADED_CODE_VERSION != disk_code_version()
             except (OperationalError, ProgrammingError):
                 pass
         return ctx

@@ -349,3 +349,13 @@ def test_delete_blocked_while_deploying(ready_app):
     assert db.session.get(Application, app_id) is not None
     assert Job.query.filter_by(job_type="destroy_and_delete").count() == 0
 
+
+
+def test_worker_running_old_code_is_detected(app):
+    jobs.heartbeat("worker-current")
+    assert jobs.stale_workers() == []
+    from app.models import PlatformSetting
+    row = db.session.get(PlatformSetting, jobs.HEARTBEAT_PREFIX + "worker-current")
+    row.value = row.value.partition("|")[0] + "|0123456789ab"  # simulate a worker started before a code change
+    db.session.commit()
+    assert jobs.stale_workers() == ["worker-current"]
